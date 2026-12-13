@@ -1,0 +1,51 @@
+name: Performance
+
+# The performance test takes about ten minutes, so it only runs when something it
+# measures changes: the card, the built files, the demo page it opens, the test itself
+# or the dependencies. It can also be started by hand from the Actions tab.
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'dist/**'
+      - 'demo/**'
+      - 'scripts/perf.mjs'
+      - 'scripts/browser.mjs'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/performance.yml'
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'dist/**'
+      - 'demo/**'
+      - 'scripts/perf.mjs'
+      - 'scripts/browser.mjs'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/performance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  performance:
+    name: Performance on a slow device
+    runs-on: ubuntu-latest
+    # The full pass takes about 9 minutes (15 runs of 30 s plus loading: 9 cases, with
+    # the 3 that have a main-thread limit measured three times) and the whole job
+    # about 10.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright-core install --with-deps chromium
+      - name: CPU x4, every layout, full, lite and hidden (full pass, 30 s per case)
+        timeout-minutes: 25
+        run: pnpm perf

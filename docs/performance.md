@@ -68,7 +68,10 @@ There are two passes:
 - The **full pass** measures each of the nine cases for 30 seconds. The three cases
   whose main-thread time has a limit that fails the test are measured three times,
   which makes 15 runs and about nine minutes. It is the default, and the only one CI
-  runs, on every push, with a time limit of 25 minutes.
+  runs, with a time limit of 25 minutes. CI runs it on the pushes and pull requests
+  that change the card (`src/`, `dist/`), the demo page, the test itself,
+  `package.json` or the lockfile, and it can be started by hand from the Actions tab
+  ("Performance" workflow).
 - The **quick pass**, `pnpm perf --quick`, measures each case once, for 6 seconds. It is a
   local check while working on the card; the script refuses to run it in CI.
 

@@ -13,6 +13,10 @@ All notable changes to this project are documented here. The format follows
   compares the median with the limit, so one noisy run in CI does not decide the
   result. It prints the three figures and the median. The full pass now takes about
   nine minutes, and the time limits in CI are longer.
+- The performance test is a workflow of its own, "Performance". It runs only when a
+  push or pull request changes the card (`src/`, `dist/`), the demo page, the test
+  itself, `package.json` or the lockfile, and it can be started by hand. Lint, tests,
+  build and validation still run on every push.
 
 ## [0.2.1] - 2026-12-13
 
