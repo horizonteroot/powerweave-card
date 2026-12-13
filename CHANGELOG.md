@@ -6,8 +6,33 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-13
+
+### Added
+
+- Performance level `reduced`, between `full` and `lite`: one particle per flow instead
+  of two, and only on the flows that carry at least a tenth of the larger of home
+  consumption and supply. `performance_mode: reduced` sets it by hand.
+- `debug` option: writes to the browser console the performance level in effect, why it
+  was chosen and the browser's user agent. The editor shows the level in effect on the
+  device under "Performance mode".
+- A render test in real browsers, `pnpm browsers`, run in CI in Chromium, in WebKit as
+  an iPhone 15 and in Chromium 90: the card draws, the particles move and every visible
+  particle is within 2 px of its flow, in the wide, compact and vertical compact
+  layouts.
+
 ### Changed
 
+- `performance_mode: auto` decides by measured smoothness. It starts in `full`, ignores
+  the first 10 seconds and then counts the long frames of a 20-second window; only
+  sustained stutter takes it down to `reduced`, and to `lite` if the stutter goes on.
+  Few processor cores or little memory no longer mean `lite`: they only make the card
+  start in `reduced`, and it tries `full` after a smooth window. Reduced motion and data
+  saving still go straight to `lite`.
+- Particles are shown in the compact layout with `performance_mode: reduced` as well as
+  `full`.
+- Particles move at a constant speed along their flow. Before, they moved at a constant
+  speed across it, and hurried through the steep part of a curve.
 - The performance test measures three times the cases whose main-thread time has a
   limit that fails the test (compact in full mode, compact and mini in lite mode) and
   compares the median with the limit, so one noisy run in CI does not decide the
@@ -17,6 +42,22 @@ All notable changes to this project are documented here. The format follows
   push or pull request changes the card (`src/`, `dist/`), the demo page, the test
   itself, `package.json` or the lockfile, and it can be started by hand. Lint, tests,
   build and validation still run on every push.
+- The performance test also measures the reduced level in the wide and compact layouts.
+
+### Fixed
+
+- Particles left their flow or moved in jumps in some browsers. Every flow shared one
+  set of keyframes scaled by CSS custom properties, which not every browser animates
+  inside keyframes. Each flow now has its own keyframes in px, made from 31 points of
+  its curve the same distance apart.
+- A flow whose figure reads zero ("0 W") has no particles, also when the power behind it
+  is not exactly zero.
+
+### When updating
+
+- Nothing to change. Devices that `auto` used to put in `lite` for having four cores or
+  fewer now show particles unless they really stutter; set `performance_mode: lite` to
+  keep them off.
 
 ## [0.2.1] - 2026-12-13
 
@@ -143,6 +184,7 @@ All notable changes to this project are documented here. The format follows
   [migration guide](README.md#migrating-from-power-flow-card-plus).
 
 [Unreleased]: https://github.com/horizonteroot/powerweave-card/compare/main...HEAD
-[0.2.1]: https://github.com/horizonteroot/powerweave-card/commits/main
+[0.2.2]: https://github.com/horizonteroot/powerweave-card/commits/main
+[0.2.1]: https://github.com/horizonteroot/powerweave-card/commit/d06acff
 [0.2.0]: https://github.com/horizonteroot/powerweave-card/commit/3b9ab1b
 [0.1.0]: https://github.com/horizonteroot/powerweave-card/commit/f680a42

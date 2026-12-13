@@ -4,7 +4,9 @@ import { DEFAULTS, normalize } from './config';
 import type { Day, FocusApi, Overlay, TimeApi, TimeMachine, Totals } from './lazy/api';
 import { layout, type Box, type Layout } from './layout';
 import { localize } from './localize';
+import { LONG_FRAME, nextLevel, SLICES, sustained, THIN, WARMUP, WINDOW, type Level } from './auto';
 import { pickLayout, type Mode } from './mode';
+import { keyframes, trail } from './trail';
 import { compute, type Model } from './model';
 import { costRate, dayKey, price, step, type Money } from './money';
 import { RowBuilder, rowPower, rowsKey, type Row } from './rows';
@@ -130,8 +132,13 @@ export class PowerWeaveCard extends LitElement {
   private _mode?: Mode;
   private _vert = false;
   private _side = false;
+  /** Performance level in effect; `_lite` is the same as level "lite". */
+  private _level: Level = 'full';
   private _lite = false;
   private _L?: Layout;
+  /** Particle keyframes of the layout on screen, and the layout they were made for. */
+  private _kf = '';
+  private _kfL?: Layout;
   private _rows: Row[] = [];
   private _key = '';
   private _builder?: RowBuilder;
@@ -152,8 +159,14 @@ export class PowerWeaveCard extends LitElement {
   private _visible = true;
   private _ro?: ResizeObserver;
   private _io?: IntersectionObserver;
-  private _po?: PerformanceObserver;
-  private _long = 0;
+  /** "auto" performance: still measuring, may try full once, timer, frame, window. */
+  private _watching = false;
+  private _rise = false;
+  private _wt = 0;
+  private _wr = 0;
+  private _w0 = 0;
+  private _wl = 0;
+  private _ws: number[] = [];
 
   private _card: HTMLElement | null = null;
   private _stage: Element | null = null;
@@ -257,8 +270,7 @@ export class PowerWeaveCard extends LitElement {
     this._mode = undefined;
     this._key = '';
     this._L = undefined;
-    this._long = 0;
-    this._setLite(this._slow());
+    this._initLevel();
     this._dirty = true;
     this.requestUpdate();
     if (this._hass) {
@@ -338,22 +350,88 @@ export class PowerWeaveCard extends LitElement {
     return changed;
   }
 
-  /** Whether "auto" performance should start in lite mode on this device. */
-  private _slow(): boolean {
-    const mode = this._cfg?.performance_mode;
-    if (mode !== 'auto') return mode === 'lite';
+  /**
+   * Sets the starting performance level. "auto" goes straight to lite only when the
+   * user asked for less motion or less data. The cores and memory the browser reports
+   * are often low or missing on phones and web views, so they are only a hint: the
+   * card starts in reduced and tries full if the first measured window is smooth.
+   */
+  private _initLevel(): void {
+    const mode = this._cfg!.performance_mode;
+    this._stopWatch();
+    this._watching = this._rise = false;
+    if (mode !== 'auto') return this._setLevel(mode, 'set in the configuration');
     const nav = navigator as any;
-    return (
-      !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
-      nav.hardwareConcurrency <= 4 ||
-      nav.deviceMemory <= 2 ||
-      !!nav.connection?.saveData
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+      return this._setLevel('lite', 'the device asks for reduced motion');
+    if (nav.connection?.saveData) return this._setLevel('lite', 'data saving is on');
+    this._rise = nav.hardwareConcurrency <= 4 || nav.deviceMemory <= 2;
+    this._watching = true;
+    this._setLevel(
+      this._rise ? 'reduced' : 'full',
+      (this._rise ? 'few cores or little memory reported; ' : '') + 'measuring frames',
     );
+    if (this._cfg!.debug) console.info('PowerWeave: ' + navigator.userAgent);
+    this._watch();
   }
 
-  private _setLite(lite: boolean): void {
-    this._lite = lite;
-    this._card?.toggleAttribute('lite', lite);
+  private _setLevel(level: Level, why: string): void {
+    this._level = level;
+    this._lite = level === 'lite';
+    this._card?.toggleAttribute('lite', this._lite);
+    this._card?.toggleAttribute('reduced', level === 'reduced');
+    // Thin flows lose or regain their particles.
+    if (this._items.length && !this._raf) this._paint(1);
+    const mode = this._cfg!.performance_mode;
+    const detail = { level, mode, why };
+    // The editor shows the level in effect on this device.
+    (window as any).powerweaveLevel = detail;
+    window.dispatchEvent(new CustomEvent('powerweave-level', { detail }));
+    if (this._cfg!.debug)
+      console.info(`PowerWeave: performance level "${level}" (performance_mode: ${mode}; ${why})`);
+  }
+
+  /** "auto": after the start-up, counts long frames for one window. */
+  private _watch(): void {
+    if (!this._watching || !this._active || this._wt || this._wr) return;
+    this._wt = window.setTimeout(() => {
+      this._wt = 0;
+      this._begin();
+    }, WARMUP);
+  }
+
+  private _begin(): void {
+    this._ws = new Array(SLICES).fill(0);
+    this._w0 = 0;
+    this._wr = requestAnimationFrame(this._tick);
+  }
+
+  private _tick = (now: number): void => {
+    if (!this._w0) this._w0 = this._wl = now;
+    const elapsed = now - this._w0;
+    if (now - this._wl > LONG_FRAME)
+      this._ws[Math.min(SLICES - 1, Math.floor((elapsed / WINDOW) * SLICES))]++;
+    this._wl = now;
+    if (elapsed < WINDOW) {
+      this._wr = requestAnimationFrame(this._tick);
+      return;
+    }
+    this._wr = 0;
+    const stutter = sustained(this._ws);
+    const [level, more] = nextLevel(this._level, stutter, this._rise);
+    const why = `long frames per ${WINDOW / SLICES / 1000} s: ${this._ws.join(', ')}; ${
+      stutter ? 'sustained stutter' : 'smooth'
+    }${more ? '; measuring again' : ''}`;
+    this._rise = false;
+    this._watching = more;
+    this._setLevel(level, why);
+    this._watch();
+  };
+
+  private _stopWatch(): void {
+    clearTimeout(this._wt);
+    if (this._wr) cancelAnimationFrame(this._wr);
+    this._wt = this._wr = 0;
   }
 
   connectedCallback(): void {
@@ -371,20 +449,6 @@ export class PowerWeaveCard extends LitElement {
       });
       this._io.observe(this);
     }
-    // "auto" performance: more than three long tasks in the first minute means lite.
-    if (this._cfg?.performance_mode === 'auto' && !this._lite) {
-      try {
-        const started = performance.now();
-        this._po = new PerformanceObserver((list) => {
-          if (performance.now() - started < 60000) this._long += list.getEntries().length;
-          if (this._long > 3) this._setLite(true);
-          if (this._lite || performance.now() - started >= 60000) this._po?.disconnect();
-        });
-        this._po.observe({ entryTypes: ['longtask'] });
-      } catch {
-        // Long task reporting is not available in this browser.
-      }
-    }
     document.addEventListener('visibilitychange', this._setActive);
     this._setActive();
   }
@@ -393,8 +457,7 @@ export class PowerWeaveCard extends LitElement {
     super.disconnectedCallback();
     this._ro?.disconnect();
     this._io?.disconnect();
-    this._po?.disconnect();
-    this._ro = this._io = this._po = undefined;
+    this._ro = this._io = undefined;
     document.removeEventListener('visibilitychange', this._setActive);
     clearTimeout(this._hold);
     this._closeTime();
@@ -423,8 +486,10 @@ export class PowerWeaveCard extends LitElement {
     if (active) {
       if (this._dirty) this._schedule();
       this._wantSparks();
+      this._watch();
       return;
     }
+    this._stopWatch();
     clearTimeout(this._timer);
     this._timer = 0;
     this._tm?.pause();
@@ -812,7 +877,10 @@ export class PowerWeaveCard extends LitElement {
       }
       if (!done) continue;
       const off = abs < 1 || it.el.hasAttribute('out');
-      const bits = (it.na ? 1 : 0) | (off ? 2 : 0) | (power < -1 ? 4 : 0);
+      // No particles on a flow whose figure reads zero ("0 W", "0.0 kW"), nor, in
+      // reduced performance, on the flows that carry a small share.
+      const thin = !/[1-9]/.test(txt) || (this._level === 'reduced' && abs < this._ref * THIN);
+      const bits = (it.na ? 1 : 0) | (off ? 2 : 0) | (power < -1 ? 4 : 0) | (thin ? 8 : 0);
       if (bits !== it.bits) {
         it.bits = bits;
         it.el.toggleAttribute('na', it.na);
@@ -821,7 +889,7 @@ export class PowerWeaveCard extends LitElement {
           flow.toggleAttribute('rev', power < -1);
         }
         for (const dot of it.p) {
-          dot.toggleAttribute('off', off);
+          dot.toggleAttribute('off', off || thin);
           dot.toggleAttribute('rev', power < -1);
         }
       }
@@ -1461,6 +1529,7 @@ export class PowerWeaveCard extends LitElement {
       data-st=${cfg.style}
       ?amb=${ambient}
       ?lite=${this._lite}
+      ?reduced=${this._level === 'reduced'}
       ?fit=${this._place === 'grid' && mode === 'wide'}
       @pointerdown=${this._swipeDown}
       @pointerup=${this._swipeUp}
@@ -1623,7 +1692,9 @@ export class PowerWeaveCard extends LitElement {
     // Wide layout with up to 16 flows: each one is split across its width. Longer
     // lists and the compact layout share one gradient along the flow.
     const split = origin && !compact && flows <= 16;
-    const particles = cfg.particles && !this._lite && !(compact && cfg.performance_mode !== 'full');
+    // The compact layout has particles only when the mode is set by hand.
+    const quiet = cfg.performance_mode === 'auto' || cfg.performance_mode === 'lite';
+    const particles = cfg.particles && !this._lite && !(compact && quiet);
     // Long lists stay light: one element per flow, particles only on the sources.
     const dense = !compact && rows.length > 16;
     const dots = dense ? 1 : 2;
@@ -1639,20 +1710,28 @@ export class PowerWeaveCard extends LitElement {
           : svg`<g class="f ${cls}" data-f=${id} data-t=${type} style="--c:${color}"><path class="b" d=${box.d} style=${cls && !split ? `stroke:url(#${cls.includes('sf') ? 'gf' : 'gr'})` : nothing}></path>${
               cls && split ? svg`<path class="bs" d=${box.d}></path>` : nothing
             }</g>`;
-    const particle = (id: string, box: Box, color: string, cls: string) =>
-      particles && box.a
-        ? Array.from(
-            { length: dots },
-            (_, k) =>
-              html`<i
-                class="pt ${cls} ${box.v ? 'vy' : ''} ${k ? 'd2' : ''}"
-                data-p=${id}
-                style="left:${box.a![0].toFixed(1)}px;top:${box.a![1].toFixed(1)}px;--dx:${(
-                  box.a![2] - box.a![0]
-                ).toFixed(1)}px;--dy:${(box.a![3] - box.a![1]).toFixed(1)}px;--c:${color}"
-              ></i>`,
-          )
-        : nothing;
+    // One set of keyframes per flow, from the curve of that flow. They are text in a
+    // single <style>, written again only when the layout changes.
+    const fresh = this._kfL !== L || (particles && !this._kf);
+    let kf = '';
+    let flowIndex = 0;
+    const particle = (id: string, box: Box, color: string, cls: string) => {
+      if (!particles || !box.c) return nothing;
+      const name = 'k' + flowIndex++;
+      if (fresh) kf += keyframes(name, trail(box.c));
+      return Array.from(
+        { length: dots },
+        (_, k) =>
+          html`<i
+            class="pt ${cls} ${k ? 'd2' : ''}"
+            data-p=${id}
+            style="left:${box.c![0]}px;top:${box.c![1]}px;animation-name:${name};--c:${color}"
+          ></i>`,
+      );
+    };
+    const sourceDots = cfg.sources.map((_, k) =>
+      particle('s' + k, L.src[k], this._sourceColor(k), ''),
+    );
     const gradient = (id: string) =>
       svg`<linearGradient id=${id} gradientUnits="userSpaceOnUse" x1=${L.gx1} x2=${L.gx2} y1="0" y2="0">${cfg.sources.map(
         (_, k) =>
@@ -1668,6 +1747,13 @@ export class PowerWeaveCard extends LitElement {
       };
     });
     const sparks = this._fx('sparklines') && !this._vert;
+    const rowDots = dense
+      ? []
+      : views.map((view) => particle(view.row.id, L.rows[view.i], view.color, view.cls && 'og'));
+    if (fresh) {
+      this._kfL = L;
+      this._kf = kf;
+    }
 
     return html`<div
       class="stage ${compact ? 'cm' : ''} ${this._vert ? 'cp' : ''} ${split ? 'sx' : ''} ${
@@ -1698,12 +1784,8 @@ export class PowerWeaveCard extends LitElement {
           )}
         </g>
       </svg>
-      ${cfg.sources.map((_, k) => particle('s' + k, L.src[k], this._sourceColor(k), ''))}
-      ${
-        dense
-          ? nothing
-          : views.map((view) => particle(view.row.id, L.rows[view.i], view.color, view.cls && 'og'))
-      }
+      <style class="kf"></style>
+      ${sourceDots}${rowDots}
       ${cfg.sources.map((s, k) => {
         const name = this._name(s.name ? s : {}, this._t(s.type));
         return html`<div
@@ -1774,6 +1856,8 @@ export class PowerWeaveCard extends LitElement {
       Array.from(root.querySelectorAll<T>(selector));
     this._card = root.querySelector('ha-card');
     this._stage = root.querySelector('.stage');
+    const sheet = root.querySelector('.kf');
+    if (sheet && sheet.textContent !== this._kf) sheet.textContent = this._kf;
     this._hl = null;
     this._sx = all<HTMLElement>('[data-x]');
     this._sxv = [];

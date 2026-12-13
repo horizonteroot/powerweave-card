@@ -194,8 +194,26 @@ export function define(lit: LitDeps, defaults: Options): void {
 
     private _label = (schema: Field): string => this._t('l.' + schema.name) || schema.name;
 
-    private _helper = (schema: Field): string | undefined =>
-      this._t('h.' + schema.name) || undefined;
+    private _helper = (schema: Field): string | undefined => {
+      let text = this._t('h.' + schema.name);
+      // The level in effect on this device, as the last card on screen reported it.
+      const now = (window as any).powerweaveLevel;
+      if (schema.name === 'performance_mode' && now)
+        text += ' ' + this._t('level_now').replace('{level}', this._t(now.level));
+      return text || undefined;
+    };
+
+    private _onLevel = (): void => this.requestUpdate();
+
+    connectedCallback(): void {
+      super.connectedCallback();
+      window.addEventListener('powerweave-level', this._onLevel);
+    }
+
+    disconnectedCallback(): void {
+      super.disconnectedCallback();
+      window.removeEventListener('powerweave-level', this._onLevel);
+    }
 
     private _select(name: string, values: string[]): Field {
       return field(name, {
@@ -497,13 +515,14 @@ export function define(lit: LitDeps, defaults: Options): void {
         ${panel(
           'performance',
           options([
-            this._select('performance_mode', ['auto', 'full', 'lite']),
+            this._select('performance_mode', ['auto', 'full', 'reduced', 'lite']),
             field('particles', BOOL),
             field('particle_duration_min', number(0.1, 10, 0.1)),
             field('particle_duration_max', number(0.1, 30, 0.1)),
             field('particle_reference_power', number(100, 100000, 100)),
             field('update_interval', number(0, 10000, 50)),
             field('smoothing', number(0, 2000, 50)),
+            field('debug', BOOL),
           ]),
         )}
         ${panel(

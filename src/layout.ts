@@ -5,10 +5,10 @@ export interface Box {
   h: number;
   /** Flow path, empty when the node draws none. */
   d: string;
-  /** Ends of the flow [x1, y1, x2, y2], used to move the particles. */
+  /** Ends of the flow [x1, y1, x2, y2]. */
   a?: number[];
-  /** The flow runs top to bottom (sources of the vertical layout). */
-  v?: boolean;
+  /** The flow as a cubic [x0, y0, x1, y1, x2, y2, x3, y3]; particles follow it. */
+  c?: number[];
 }
 
 export interface Layout {
@@ -33,14 +33,16 @@ export interface RowShape {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const n = (value: number) => Math.round(value * 10) / 10;
-const curveX = (x1: number, y1: number, x2: number, y2: number) => {
+/** Control points of a flow that leaves and arrives horizontally, or vertically. */
+const cubicX = (x1: number, y1: number, x2: number, y2: number) => {
   const mid = n((x1 + x2) / 2);
-  return `M${n(x1)} ${n(y1)}C${mid} ${n(y1)} ${mid} ${n(y2)} ${n(x2)} ${n(y2)}`;
+  return [n(x1), n(y1), mid, n(y1), mid, n(y2), n(x2), n(y2)];
 };
-const curveY = (x1: number, y1: number, x2: number, y2: number) => {
+const cubicY = (x1: number, y1: number, x2: number, y2: number) => {
   const mid = n((y1 + y2) / 2);
-  return `M${n(x1)} ${n(y1)}C${n(x1)} ${mid} ${n(x2)} ${mid} ${n(x2)} ${n(y2)}`;
+  return [n(x1), n(y1), n(x1), mid, n(x2), mid, n(x2), n(y2)];
 };
+const path = (c: number[]) => `M${c[0]} ${c[1]}C${c[2]} ${c[3]} ${c[4]} ${c[5]} ${c[6]} ${c[7]}`;
 /** Offsets that spread `count` flows over a band of the home circle. */
 const spread = (i: number, count: number, band: number) =>
   count > 1 ? (i / (count - 1) - 0.5) * 2 * band : 0;
@@ -96,13 +98,15 @@ function wide(w: number, ns: number, rows: RowShape[], small: boolean, avail: nu
   for (let i = 0; i < ns; i++) {
     const yc = hy + (i - (ns - 1) / 2) * sp;
     const o = spread(i, ns, r * 0.5);
+    const c = cubicX(sw, yc, hx - Math.sqrt(r * r - o * o), hy + o);
     src.push({
       x: 0,
       y: n(yc - (sp - 8) / 2),
       w: n(sw),
       h: sp - 8,
-      d: curveX(sw, yc, hx - Math.sqrt(r * r - o * o), hy + o),
+      d: path(c),
       a: [sw, yc, hx - Math.sqrt(r * r - o * o), hy + o],
+      c,
     });
   }
 
@@ -114,12 +118,14 @@ function wide(w: number, ns: number, rows: RowShape[], small: boolean, avail: nu
     const indent = row.child ? 12 : 0;
     let d = '';
     let a: number[] | undefined;
+    let c: number[] | undefined;
     if (!row.head) {
       const o = spread(f++, flows, r * 0.6);
       a = [hx + Math.sqrt(r * r - o * o), hy + o, w - cw + indent, y + height / 2];
-      d = curveX(a[0], a[1], a[2], a[3]);
+      c = cubicX(a[0], a[1], a[2], a[3]);
+      d = path(c);
     }
-    out.push({ x: n(w - cw + indent), y: n(y + 2), w: n(cw - indent), h: height - 4, d, a });
+    out.push({ x: n(w - cw + indent), y: n(y + 2), w: n(cw - indent), h: height - 4, d, a, c });
     y += height;
   }
   return {
@@ -151,14 +157,15 @@ function vertical(w: number, ns: number, rows: RowShape[]): Layout {
     const x = (i % cols) * (bw + gap);
     const y = PAD + Math.floor(i / cols) * (bh + gap);
     const o = spread(i, ns, r * 0.5);
+    const c = cubicY(x + bw / 2, y + bh, hx + o, hy - Math.sqrt(r * r - o * o));
     src.push({
       x: n(x),
       y,
       w: n(bw),
       h: bh,
-      d: curveY(x + bw / 2, y + bh, hx + o, hy - Math.sqrt(r * r - o * o)),
+      d: path(c),
       a: [x + bw / 2, y + bh, hx + o, hy - Math.sqrt(r * r - o * o)],
-      v: true,
+      c,
     });
   }
 
@@ -175,6 +182,19 @@ function vertical(w: number, ns: number, rows: RowShape[]): Layout {
       h: height - 4,
       d: row.head ? '' : `M${indent + 4} ${line}L${w - 4} ${line}`,
       a: row.head ? undefined : [indent + 4, line, w - 4, line],
+      // A straight line, written as a cubic with its control points on the line.
+      c: row.head
+        ? undefined
+        : [
+            indent + 4,
+            line,
+            indent + 4 + (w - 8 - indent) / 3,
+            line,
+            w - 4 - (w - 8 - indent) / 3,
+            line,
+            w - 4,
+            line,
+          ],
     });
     y += height;
   }

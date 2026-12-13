@@ -29,3 +29,53 @@ jobs:
           git diff --exit-code -- dist
       - name: Size budget
         run: pnpm size
+
+  browsers:
+    name: Chromium and WebKit (iPhone 15)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright-core install --with-deps chromium webkit
+      - name: The card draws and its particles move along their flows
+        run: pnpm browsers
+
+  old-webview:
+    name: Old Android WebView (Chromium 90)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright-core install-deps chromium
+      # Chromium 90.0.4430.0, the engine of an Android WebView of early 2021, and the
+      # Playwright version that was released with it.
+      - name: Download Chromium 90
+        run: |
+          mkdir "$RUNNER_TEMP/old" && cd "$RUNNER_TEMP/old"
+          curl -sSfL -o chrome.zip \
+            https://storage.googleapis.com/chromium-browser-snapshots/Linux_x64/857949/chrome-linux.zip
+          unzip -q chrome.zip
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --no-save --prefix . playwright-core@1.10.0
+      - name: The card draws and its particles move along their flows
+        run: pnpm browsers --shots="$RUNNER_TEMP/shots"
+        env:
+          OLD_CHROMIUM: ${{ runner.temp }}/old/chrome-linux/chrome
+          PLAYWRIGHT: ${{ runner.temp }}/old/node_modules/playwright-core/index.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: old-webview-screenshots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore

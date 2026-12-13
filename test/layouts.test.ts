@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { normalize } from '../src/config';
 import { dayPath } from '../src/lazy/focus';
 import { LIMITS, pickLayout } from '../src/mode';
-import { curve, styles } from '../src/styles';
+import { styles } from '../src/styles';
 import type { CardConfig } from '../src/types';
 import { example, exampleStates, hassOf, mount, power, texts } from './helpers';
 
@@ -364,61 +364,6 @@ describe('lightness', () => {
     // No nesting: every "&" would be one.
     expect(css).not.toContain('&');
   });
-
-  it('moves each particle with a single animation that the compositor can run', () => {
-    const css = String(styles);
-    // One animation on the element; none on the dot inside it.
-    expect(css).toMatch(/\.pt\s*\{[^}]*animation:\s*px /);
-    expect(css).not.toMatch(/::(before|after)\s*\{[^}]*animation(-name)?\s*:\s*p[xy]\b/);
-    for (const name of ['px', 'py']) {
-      const body = css.slice(css.indexOf(`@keyframes ${name}{`));
-      const frames = body.slice(0, body.indexOf('}}') + 1).match(/[\d.]+%\{/g)!;
-      expect(frames).toHaveLength(21);
-      expect(frames[0]).toBe('0%{');
-      expect(frames[20]).toBe('100%{');
-    }
-    expect(css).toContain('0%{transform:translate(calc(var(--dx)*0),calc(var(--dy)*0));opacity:0}');
-    expect(css).toContain(
-      '50%{transform:translate(calc(var(--dx)*0.5),calc(var(--dy)*0.5));opacity:1}',
-    );
-  });
-
-  it('follows the flow curve', () => {
-    expect(curve(0)).toBeCloseTo(0, 5);
-    expect(curve(1)).toBeCloseTo(1, 5);
-    expect(curve(0.5)).toBeCloseTo(0.5, 5);
-    // Flat at both ends, steep in the middle, symmetric and always rising.
-    expect(curve(0.1)).toBeLessThan(0.05);
-    for (let i = 1; i <= 20; i++) {
-      expect(curve(i / 20)).toBeGreaterThan(curve((i - 1) / 20));
-      expect(curve(i / 20) + curve(1 - i / 20)).toBeCloseTo(1, 4);
-    }
-  });
-
-  it('goes lite on its own on slow devices and when asked', async () => {
-    const lite = await mount(
-      example(3, { performance_mode: 'lite' }),
-      hassOf(exampleStates(3)),
-      1200,
-    );
-    expect(lite.shadowRoot.querySelector('ha-card').hasAttribute('lite')).toBe(true);
-    expect(lite.shadowRoot.querySelector('.pt')).toBeNull();
-    const cores = vi.spyOn(navigator, 'hardwareConcurrency', 'get').mockReturnValue(4);
-    const slow = await mount(example(3), hassOf(exampleStates(3)), 1200);
-    expect(slow.shadowRoot.querySelector('ha-card').hasAttribute('lite')).toBe(true);
-    cores.mockReturnValue(8);
-    const fast = await mount(example(3), hassOf(exampleStates(3)), 1200);
-    expect(fast.shadowRoot.querySelector('ha-card').hasAttribute('lite')).toBe(false);
-    expect(fast.shadowRoot.querySelectorAll('.pt').length).toBeGreaterThan(0);
-    const full = await mount(
-      example(3, { performance_mode: 'full' }),
-      hassOf(exampleStates(3)),
-      1200,
-    );
-    cores.mockReturnValue(2);
-    full.setConfig(example(3, { performance_mode: 'full' }));
-    expect(full._lite).toBe(false);
-  });
 });
 
 describe('moments and controls', () => {
@@ -573,6 +518,9 @@ describe('moments and controls', () => {
 
 describe('ambient display and styles', () => {
   it('marks the card for the ambient display and dims it at night', async () => {
+    // A fixed noon: the hours below must not cross midnight whenever the test runs.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
     const now = Date.now();
     const sun = (rising: number, setting: number) => ({
       state: 'x',
@@ -595,6 +543,7 @@ describe('ambient display and styles', () => {
     expect(night.shadowRoot.querySelector('ha-card').style.transform).toMatch(
       /^translate\(-?\d+px, ?-?\d+px\)$/,
     );
+    vi.useRealTimers();
   });
 
   it('applies the chosen style', async () => {

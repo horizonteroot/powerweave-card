@@ -6,7 +6,7 @@ light, how it is measured and what to tune on a slow device.
 
 ## Results
 
-Measured on version 0.2.1.
+Measured on version 0.2.2.
 
 ### Size
 
@@ -29,8 +29,8 @@ is too heavy or too new (filters, blur, `color-mix()`, `oklch()`, `:has()`, web 
 | Case                                                                     | Elements |
 | ------------------------------------------------------------------------ | -------- |
 | Worst case: wide in a panel view, 40 consumers unfolded, every effect on | 295      |
-| Wide, the demo (13 consumers, 10 rows), particles on                     | 204      |
-| Compact 400 × 376, particles on                                          | 147      |
+| Wide, the demo (13 consumers, 10 rows), particles on                     | 205      |
+| Compact 400 × 376, particles on                                          | 148      |
 | Mini                                                                     | 32       |
 | Tile                                                                     | 7        |
 
@@ -61,13 +61,14 @@ the browser's style and paint work. Run it with `pnpm bench`.
 
 `pnpm perf` opens the demo page in Chromium with the CPU slowed down four times
 (`Emulation.setCPUThrottlingRate`), feeds it new sensor values every second and
-measures each layout in full mode, in lite mode and with the card scrolled out of view.
+measures each layout in full mode, in reduced mode (wide and compact, the layouts with
+particles), in lite mode and with the card scrolled out of view.
 
 There are two passes:
 
-- The **full pass** measures each of the nine cases for 30 seconds. The three cases
+- The **full pass** measures each of the eleven cases for 30 seconds. The three cases
   whose main-thread time has a limit that fails the test are measured three times,
-  which makes 15 runs and about nine minutes. It is the default, and the only one CI
+  which makes 17 runs and about ten minutes. It is the default, and the only one CI
   runs, with a time limit of 25 minutes. CI runs it on the pushes and pull requests
   that change the card (`src/`, `dist/`), the demo page, the test itself,
   `package.json` or the lockfile, and it can be started by hand from the Actions tab
@@ -78,17 +79,19 @@ There are two passes:
 The figures below are from the **full pass**, in headless Chrome on an Apple M-series
 laptop slowed down four times.
 
-| Layout             | Mode   | Tasks over 50 ms | Main thread | Script | Style and layout | Paint and the rest | Memory drift | Frames per second |
-| ------------------ | ------ | ---------------- | ----------- | ------ | ---------------- | ------------------ | ------------ | ----------------- |
-| Wide, 1200 px      | full   | 0                | 7.02 %      | 0.21 % | 3.39 %           | 3.42 %             | +0.06 MB     | 60.0              |
-| Wide, 1200 px      | lite   | 0                | 1.00 %      | 0.14 % | 0.12 %           | 0.74 %             | +0.05 MB     | 60.0              |
-| Wide, 1200 px      | hidden | 0                | 0.07 %      | 0.02 % | 0.00 %           | 0.05 %             | +0.03 MB     | —                 |
-| Compact, 400 × 376 | full   | 0                | 5.40 %      | 0.20 % | 2.51 %           | 2.69 %             | +0.07 MB     | 60.0              |
-| Compact, 400 × 376 | lite   | 0                | 0.67 %      | 0.12 % | 0.09 %           | 0.47 %             | +0.06 MB     | 60.0              |
-| Compact, 400 × 376 | hidden | 0                | 0.08 %      | 0.02 % | 0.00 %           | 0.06 %             | +0.03 MB     | —                 |
-| Mini, 400 × 184    | full   | 0                | 0.53 %      | 0.09 % | 0.05 %           | 0.39 %             | +0.04 MB     | 60.0              |
-| Mini, 400 × 184    | lite   | 0                | 0.56 %      | 0.09 % | 0.04 %           | 0.44 %             | +0.04 MB     | 60.0              |
-| Mini, 400 × 184    | hidden | 0                | 0.06 %      | 0.02 % | 0.00 %           | 0.04 %             | +0.03 MB     | —                 |
+| Layout             | Mode    | Tasks over 50 ms | Main thread | Script | Style and layout | Paint and the rest | Memory drift | Frames per second |
+| ------------------ | ------- | ---------------- | ----------- | ------ | ---------------- | ------------------ | ------------ | ----------------- |
+| Wide, 1200 px      | full    | 0                | 6.30 %      | 0.23 % | 2.44 %           | 3.63 %             | +0.05 MB     | 60.0              |
+| Wide, 1200 px      | reduced | 0                | 6.68 %      | 0.32 % | 2.26 %           | 4.10 %             | +0.05 MB     | 60.0              |
+| Wide, 1200 px      | lite    | 0                | 1.00 %      | 0.15 % | 0.10 %           | 0.75 %             | +0.05 MB     | 60.0              |
+| Wide, 1200 px      | hidden  | 0                | 0.10 %      | 0.03 % | 0.00 %           | 0.07 %             | +0.03 MB     | —                 |
+| Compact, 400 × 376 | full    | 0                | 6.36 %      | 0.27 % | 2.51 %           | 3.59 %             | +0.07 MB     | 60.0              |
+| Compact, 400 × 376 | reduced | 0                | 4.63 %      | 0.25 % | 1.47 %           | 2.91 %             | +0.07 MB     | 60.0              |
+| Compact, 400 × 376 | lite    | 0                | 0.94 %      | 0.15 % | 0.09 %           | 0.70 %             | +0.06 MB     | 60.0              |
+| Compact, 400 × 376 | hidden  | 0                | 0.07 %      | 0.02 % | 0.00 %           | 0.05 %             | +0.03 MB     | —                 |
+| Mini, 400 × 184    | full    | 0                | 0.95 %      | 0.13 % | 0.04 %           | 0.77 %             | +0.11 MB     | 60.0              |
+| Mini, 400 × 184    | lite    | 0                | 0.94 %      | 0.13 % | 0.04 %           | 0.77 %             | +0.11 MB     | 60.0              |
+| Mini, 400 × 184    | hidden  | 0                | 0.07 %      | 0.02 % | 0.00 %           | 0.05 %             | +0.09 MB     | —                 |
 
 "Main thread" is everything the browser does on its main thread. It is split into the
 card's script, style recalculation and layout, and the rest: painting, compositing and
@@ -100,9 +103,9 @@ the result. Their row in the table above is the median run. The three runs:
 
 | Layout             | Mode | Run 1  | Run 2  | Run 3  | Median | Limit |
 | ------------------ | ---- | ------ | ------ | ------ | ------ | ----- |
-| Compact, 400 × 376 | full | 5.40 % | 5.87 % | 5.32 % | 5.40 % | 25 %  |
-| Compact, 400 × 376 | lite | 0.73 % | 0.66 % | 0.67 % | 0.67 % | 15 %  |
-| Mini, 400 × 184    | lite | 0.58 % | 0.56 % | 0.55 % | 0.56 % | 15 %  |
+| Compact, 400 × 376 | full | 6.53 % | 5.95 % | 6.36 % | 6.36 % | 25 %  |
+| Compact, 400 × 376 | lite | 0.68 % | 0.94 % | 1.05 % | 0.94 % | 15 %  |
+| Mini, 400 × 184    | lite | 0.94 % | 0.99 % | 0.94 % | 0.94 % | 15 %  |
 
 Limits, which fail the test: no task over 50 ms after loading, script at most 2 % of
 the time, memory within ±2 MB (with a forced collection before each reading), at least
@@ -111,6 +114,43 @@ most 25 % in the compact layout in full mode, and at most 15 % in the compact an
 layouts in lite mode. Over 35 % in the wide layout in full mode the test prints a
 warning without failing. With the card out of view nothing is left running: no timers,
 no animation frames and paused animations.
+
+### In real browsers
+
+`pnpm browsers` opens the demo page in real browsers and checks, in the wide, compact
+and vertical compact layouts with every effect on, that the card draws, that every
+visible particle moves between two readings 500 ms apart, and that each one is within
+2 px of the path of its flow (read from the browser with `getPointAtLength`), also
+after the card changes size with the particles running. A fourth case has solar
+reading a few negative watts at night, which must leave no solar flow and no solar
+particles.
+
+CI runs it on every push in three engines:
+
+| Engine                                            | Stands for                                                 |
+| ------------------------------------------------- | ---------------------------------------------------------- |
+| Chromium, the version Playwright ships            | Chrome, Edge, current Android                              |
+| WebKit, with the "iPhone 15" device of Playwright | Safari and the iOS companion app                           |
+| Chromium 90.0.4430 (March 2021)                   | An Android WebView that is not updated, as on wall tablets |
+
+Chromium 90 is the oldest engine the card is verified in. The WebKit build is the one
+Playwright ships for desktop with the screen, touch and user agent of an iPhone; it is
+not iOS itself. To check a real device, set `debug: true` and read the browser console:
+it shows the user agent and the performance level in effect.
+
+#### Particles in 0.2.2
+
+Each flow now has its own keyframes, made from its own curve: 31 points the same
+distance apart, in px. Before, every flow shared one set of keyframes scaled by two CSS
+variables, with points spaced evenly across the flow instead of along it, so a dot
+crossed the steep part of a curve in a few long strides; and some browsers do not
+animate custom properties inside keyframes. The number of dots and the time they take
+are the same; their speed along the curve is now constant.
+
+Measured one after the other on the same machine (full pass, main thread): compact in
+full mode 8.53 % in 0.2.1 and 6.72 % in 0.2.2; wide in full mode 9.53 % and 7.73 %. The
+figures of a pass depend on the state of the machine, so only passes run together can
+be compared; the table above is from a later pass.
 
 #### Particles in 0.2.1
 
@@ -171,8 +211,9 @@ normal update writes only what changed: a text, a flow width, an animation speed
 written value is remembered, so a value that did not change costs no DOM access.
 
 **Only transform and opacity move.** A particle is one element with a single transform
-animation: 20 keyframes that follow the flow curve, shared by every flow and scaled by
-two CSS variables, so the compositor moves it without the main thread. The speed is a
+animation, so the compositor moves it without the main thread. Each flow has its own
+keyframes: 31 points of its curve, the same distance apart, in plain px. They are
+text in one style element and are written again only when the layout changes. The speed is a
 CSS variable that takes one of twelve steps, so it changes rarely. There are no
 filters, blurs, glows or animated shadows, and `will-change` is never left switched on.
 The only script that runs on animation frames is the short transition between two
@@ -188,9 +229,14 @@ repainting each flow. Long lists share two gradients in the same way.
 writes a handful of texts. Compact shows seven rows at most and has no particles unless
 you ask for full performance.
 
-**Lite mode.** `performance_mode: auto` drops particles, animated figures and moments
-when the device asks for reduced motion or data saving, has four cores or fewer or 2 GB
-of memory or less, or produces more than three long tasks in its first minute.
+**Levels.** `performance_mode: auto` starts with every effect and measures frames: after
+the first 10 seconds it counts for 20 seconds the frames longer than 50 ms, and only
+sustained stutter takes it down, first to reduced (half the particles, only on the
+larger flows) and then, if the stutter goes on, to lite (no particles, animated figures
+or moments). Reduced motion and data saving go straight to lite. The counting uses
+animation frames for those 20 seconds only, while the card is visible, and stops for
+good after a smooth window. See
+[Performance mode](configuration.md#performance-mode).
 
 **Everything stops when nobody is looking.** An IntersectionObserver, the page
 visibility event and the disconnect callback pause the particles and cancel timers and
@@ -209,7 +255,8 @@ the card is visible in the wide layout.
 
 **Old browsers are fine.** Nothing newer than Chrome and Android WebView 90 or Safari
 14 is used, there are no web fonts, and figures use tabular numerals so they do not
-shake as they change.
+shake as they change. Chromium 90 is the oldest engine the card is tested in; see
+[In real browsers](#in-real-browsers).
 
 **One dependency.** Lit is the only runtime dependency and accounts for about a third
 of the core file.
@@ -219,7 +266,8 @@ of the core file.
 `performance_mode: auto` already does most of this on its own. To go further, start
 with the first item and stop when the dashboard feels smooth.
 
-1. `performance_mode: lite` — no particles, animated figures or moments.
+1. `performance_mode: reduced`, then `lite` — fewer particles, then none, with no
+   animated figures or moments.
 2. `layout: compact`, or `mini` for a strip — fewer rows and no extras.
 3. `max_visible: 6` and a `min_power` of a few watts — fewer rows on screen.
 4. `update_interval: 1000` or more.

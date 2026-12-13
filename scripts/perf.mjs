@@ -1,6 +1,6 @@
 // Performance test on a slow device: the demo page (simulated sensors at 1 Hz) runs
-// in Chromium with the CPU throttled four times, in each layout and in full, lite and
-// hidden mode. Fails when a figure is over its limit.
+// in Chromium with the CPU throttled four times, in each layout and in full, reduced,
+// lite and hidden mode (reduced only where there are particles: wide and compact). Fails when a figure is over its limit.
 //
 // The full pass measures every case for 30 seconds; it is the one CI runs and the one
 // the figures in docs/performance.md come from. The cases whose main-thread time has a
@@ -11,7 +11,8 @@
 //   --quick     6 seconds per case, each case once. Never accepted in CI.
 //   ONLY=wide   one layout only. Never accepted in CI.
 //   JSON=1      also print the raw rows.
-/* global window, document, performance, PerformanceObserver, requestAnimationFrame --
+/* global window, document, performance, PerformanceObserver, requestAnimationFrame,
+   getComputedStyle --
    used inside functions that run in the page, not in Node. */
 import { launch, serve } from './browser.mjs';
 
@@ -46,6 +47,7 @@ const LAYOUTS = [
 ];
 const MODES = [
   ['full', 'perf=full'],
+  ['reduced', 'perf=reduced'],
   ['lite', 'perf=lite'],
   ['hidden', 'perf=full'],
 ];
@@ -59,6 +61,7 @@ let failed = false;
 for (const [layout, size, width, height] of LAYOUTS) {
   if (process.env.ONLY && process.env.ONLY !== layout) continue;
   for (const [mode, flags] of MODES) {
+    if (mode === 'reduced' && layout === 'mini') continue;
     const key = `${layout} ${mode}`;
     const limit = LIMITS.main[key];
     const runs = [];
@@ -139,7 +142,10 @@ async function measure(layout, size, width, height, mode, flags) {
     frames: window.__probe.frames,
     seconds: (performance.now() - window.__probe.start) / 1000,
     nodes: window.card.shadowRoot.querySelectorAll('*').length,
-    particles: window.card.shadowRoot.querySelectorAll('.pt').length,
+    particles: Array.from(window.card.shadowRoot.querySelectorAll('.pt')).filter(
+      (dot) => getComputedStyle(dot).display !== 'none',
+    ).length,
+    reduced: window.card.shadowRoot.querySelector('ha-card').hasAttribute('reduced'),
     lite: window.card.shadowRoot.querySelector('ha-card').hasAttribute('lite'),
     paused: !!window.card.shadowRoot.querySelector('.stage')?.hasAttribute('paused'),
   }));
@@ -179,6 +185,8 @@ async function measure(layout, size, width, height, mode, flags) {
   if (mode === 'hidden' && row.cpu > LIMITS.hiddenCpu) problems.push('CPU while hidden');
   if (mode === 'hidden' && layout !== 'mini' && !probe.paused) problems.push('not paused');
   if (mode === 'lite' && !probe.lite) problems.push('not in lite mode');
+  if (mode === 'reduced' && (!probe.reduced || !probe.particles))
+    problems.push('not in reduced mode');
   return { ...row, problems };
 }
 await browser.close();

@@ -1,6 +1,6 @@
 {
   "name": "powerweave-card",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "A lightweight Home Assistant power flow card with unlimited consumers",
   "license": "MIT",
   "private": true,
@@ -17,6 +17,7 @@
     "bench": "vitest run --config vitest.bench.config.ts --disable-console-intercept",
     "size": "node scripts/size.mjs",
     "perf": "node scripts/perf.mjs",
+    "browsers": "node scripts/browsers.mjs",
     "assets": "node scripts/assets.mjs && node scripts/preview.mjs --shoot",
     "demo": "node scripts/preview.mjs"
   },

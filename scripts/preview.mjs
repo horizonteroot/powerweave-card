@@ -83,7 +83,7 @@ const html = `<!doctype html>
     <script type="module">
       // Query: ?theme=dark&w=920&h=376&lang=es&n=40&at=13:20&tm=150&static&layout=compact
       //        &perf=lite&style=blueprint&display=ambient&metric=grid&place=panel&hidden
-      //        &focus&open=focus
+      //        &focus&open=focus&orient=vertical&debug&case=night
       const ICONS = ${JSON.stringify(paths)};
       const query = new URLSearchParams(location.search);
       if (query.get('theme') === 'dark') document.body.classList.add('dark');
@@ -138,13 +138,16 @@ const html = `<!doctype html>
         ['washing_machine', 'Washing machine', 'mdi:washing-machine', 0],
         ['oven', 'Oven', 'mdi:stove', 0],
       ];
-      const extra = Number(query.get('n') ?? 0);
+      // ?case=night: one PV string reading a few negative watts, the home at 3 kW and
+      // 14 consumers, twelve of them in four folded groups.
+      const night = query.get('case') === 'night';
+      const extra = night ? 14 : Number(query.get('n') ?? 0);
       for (let i = consumers.length; i < extra; i++)
         consumers.push(['circuit_' + (i + 1), 'Circuit ' + (i + 1), 'mdi:flash', 8 + ((i * 37) % 90)]);
 
       const power = (id, value, name) => ({
         entity_id: id,
-        state: String(Math.round(value)),
+        state: String(Math.round(value * 10) / 10),
         attributes: { unit_of_measurement: 'W', device_class: 'power', friendly_name: name },
       });
       const today = (h, m) => {
@@ -174,6 +177,14 @@ const html = `<!doctype html>
         out['sensor.pv_string_1_power'] = bell(hour - 0.6, 2600) * (0.95 + 0.1 * noise(jitter));
         out['sensor.pv_string_2_power'] = bell(hour + 0.7, 1800) * (0.95 + 0.1 * noise(jitter + 1));
         out['sensor.pv_forecast_power'] = bell(hour, 4300);
+        if (night) {
+          consumers.forEach(([id], i) => {
+            out['sensor.' + id + '_power'] = [620, 0, 410, 300, 0, 150, 95, 40, 35, 70, 0, 380, 260, 240][i];
+          });
+          out['sensor.pv_string_1_power'] = -19.9;
+          out['sensor.pv_string_2_power'] = 0;
+          home = 3000;
+        }
         out['sensor.home_power'] = home;
         out['sensor.grid_power'] =
           home - out['sensor.pv_string_1_power'] - out['sensor.pv_string_2_power'];
@@ -273,7 +284,22 @@ const html = `<!doctype html>
         })),
         groups: [{ id: 'bedrooms', name: 'Bedrooms', icon: 'mdi:bed', collapsed: true }],
       };
+      if (night) {
+        const groups = ['Climate', 'Kitchen', 'Bedrooms', 'Laundry'];
+        config.max_visible = 100;
+        config.sources = [config.sources[0], config.sources[2]];
+        config.sources[0] = { type: 'solar', entity: 'sensor.pv_string_1_power', name: 'PV' };
+        config.groups = groups.map((name, i) => ({ id: 'g' + i, name, collapsed: true }));
+        config.consumers.forEach((consumer, i) => {
+          delete consumer.group;
+          if (i < 12) consumer.group = 'g' + Math.floor(i / 3);
+        });
+        config.consumers[12].name = 'Plugs';
+        config.consumers[13].name = 'Lights';
+      }
+      if (query.has('debug')) config.debug = true;
       for (const [param, option] of [
+        ['orient', 'orientation'],
         ['layout', 'layout'],
         ['perf', 'performance_mode'],
         ['style', 'style'],

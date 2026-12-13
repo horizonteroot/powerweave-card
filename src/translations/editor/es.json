@@ -80,7 +80,7 @@
   "l.flow_max_width": "Grosor máximo del flujo (px)",
   "h.flow_max_width": "Grosor de un flujo que lleva toda la potencia.",
   "l.particles": "Partículas animadas",
-  "h.particles": "Puntos que recorren cada flujo. Desactivadas en rendimiento ligero, y en el diseño compacto salvo que el modo de rendimiento sea «Completo».",
+  "h.particles": "Puntos que recorren cada flujo. Desactivadas en rendimiento ligero, y en el diseño compacto salvo que el modo de rendimiento sea «Completo» o «Reducido».",
   "l.particle_duration_min": "Ciclo más rápido (s)",
   "h.particle_duration_min": "Duración del ciclo a la potencia de referencia o más.",
   "l.particle_duration_max": "Ciclo más lento (s)",
@@ -126,6 +126,8 @@
   "blueprint": "Plano técnico",
   "full": "Completo",
   "lite": "Ligero",
+  "reduced": "Reducido",
+  "level_now": "En este dispositivo ahora mismo: {level}.",
   "home": "Casa",
   "self_consumption": "Autoconsumo",
   "layout.help": "La tarjeta elige el diseño según su propio ancho y alto, no según la ventana. Elige uno para fijarlo.",
@@ -159,5 +161,7 @@
   "l.style": "Estilo",
   "h.style": "Los tres siguen el tema claro u oscuro de Home Assistant.",
   "l.performance_mode": "Modo de rendimiento",
-  "h.performance_mode": "Automático pasa a ligero en dispositivos lentos o con movimiento reducido o ahorro de datos. Ligero no tiene partículas, cifras animadas ni momentos."
+  "h.performance_mode": "Automático empieza con todos los efectos y mide la fluidez con que dibuja el dispositivo: con tirones sostenidos baja a reducido, y a ligero si los tirones siguen. Con movimiento reducido o ahorro de datos pasa directamente a ligero. Reducido tiene la mitad de partículas, solo en los flujos mayores. Ligero no tiene partículas, cifras animadas ni momentos.",
+  "l.debug": "Mensajes de depuración",
+  "h.debug": "Escribe en la consola del navegador el nivel de rendimiento efectivo, por qué se eligió y el user agent del navegador."
 }

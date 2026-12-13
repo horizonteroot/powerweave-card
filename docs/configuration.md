@@ -314,16 +314,47 @@ or dark theme of Home Assistant:
 
 ## Performance mode
 
-`performance_mode` is `auto`, `full` or `lite`. Lite has no particles, no animated
-figures and no moments, and its transitions last 150 ms at most. `auto` chooses lite
-when any of these is true:
+`performance_mode` is `auto`, `full`, `reduced` or `lite`.
 
-- the device asks for reduced motion or for data saving;
-- it has four processor cores or fewer, or 2 GB of memory or less;
-- more than three long tasks (over 50 ms) happen during the first minute.
+- `full` keeps every effect whatever the device.
+- `reduced` has one particle per flow instead of two, and only on the flows that carry
+  at least a tenth of the larger of home consumption and supply. Their speed and their
+  path do not change, and nothing else does.
+- `lite` has no particles, no animated figures and no moments, and its transitions
+  last 150 ms at most.
 
-`full` keeps every effect whatever the device, and is also what enables particles in
-the compact layout.
+`auto` decides by how smoothly the device actually draws:
+
+1. It starts in `full`. The cores and memory a browser reports are often low or
+   missing on phones and in web views, so they are only a hint: with four cores or
+   fewer, or 2 GB of memory or less, the card starts in `reduced` instead.
+2. It ignores the first 10 seconds, then counts for 20 seconds the frames that took
+   longer than 50 ms. Stutter is _sustained_ when at least three of the four 5-second
+   quarters of that window have three long frames or more; one bad moment is not.
+3. With sustained stutter it goes down one level, from `full` to `reduced`, and
+   measures again; from `reduced` it goes to `lite` only if the stutter goes on.
+4. A smooth window ends the measuring. A card that started in `reduced` on the hint
+   alone tries `full` once after a smooth window.
+
+Two things send `auto` straight to `lite`, without measuring: the device asking for
+reduced motion, and data saving. Measuring happens only while the card is on screen,
+and starts again when the configuration changes or the dashboard is reloaded.
+
+In the compact layout particles are shown only when the mode is set by hand to `full`
+or `reduced`.
+
+`debug: true` writes to the browser console the level in effect, why it was chosen
+(with the long frames counted in each quarter of the window) and the browser's user
+agent, so you can check a tablet or a phone:
+
+```text
+PowerWeave: Mozilla/5.0 (Linux; Android 9; …) Chrome/90.0.4430.91 Safari/537.36
+PowerWeave: performance level "full" (performance_mode: auto; measuring frames)
+PowerWeave: performance level "reduced" (performance_mode: auto; long frames per 5 s: 6, 4, 7, 5; sustained stutter; measuring again)
+```
+
+The editor shows the level in effect on the device it is open on, under "Performance
+mode".
 
 ## Header chips
 

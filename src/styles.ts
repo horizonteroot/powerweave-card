@@ -1,41 +1,4 @@
-import { css, unsafeCSS } from 'lit';
-
-/** Steps of the particle keyframes: the flow curve as this many straight pieces. */
-const STEPS = 20;
-
-/**
- * Height of the flow curve at a fraction `p` of its length. A flow is the cubic
- * `M x1 y1 C mx y1 mx y2 x2 y2`, with mx half way: the same curve for every flow once
- * both axes are scaled to 0..1.
- */
-export function curve(p: number): number {
-  let low = 0;
-  let high = 1;
-  for (let i = 0; i < 24; i++) {
-    const t = (low + high) / 2;
-    if (1.5 * t * (1 - t) + t * t * t < p) low = t;
-    else high = t;
-  }
-  const t = (low + high) / 2;
-  return 3 * t * t - 2 * t * t * t;
-}
-
-/**
- * Keyframes that carry a dot along a flow with one transform animation. A single
- * animation per element runs on the compositor; an animated dot inside an animated
- * element (one axis each) made the browser recalculate styles on every frame.
- */
-function along(name: string, vertical: boolean): string {
-  let frames = '';
-  for (let i = 0; i <= STEPS; i++) {
-    const p = i / STEPS;
-    const q = Math.round(curve(p) * 1000) / 1000;
-    // Fades in and out over the first and last tenth of the way.
-    const edge = Math.min(i, STEPS - i);
-    frames += `${(i * 100) / STEPS}%{transform:translate(calc(var(--dx)*${vertical ? q : p}),calc(var(--dy)*${vertical ? p : q}));opacity:${edge > 1 ? 1 : edge / 2}}`;
-  }
-  return `@keyframes ${name}{${frames}}`;
-}
+import { css } from 'lit';
 
 /*
  * Rules of the house: only transform and opacity are ever animated, there are no
@@ -259,13 +222,14 @@ export const styles = css`
     opacity: 0.8;
   }
 
-  /* Particles: one element and one transform animation each, along the flow curve */
+  /* Particles: one element and one transform animation each. The keyframes of each
+     flow are written by the card from the curve of that flow (animation-name inline). */
   .pt {
     position: absolute;
     width: 0;
     height: 0;
     pointer-events: none;
-    animation: px var(--d, 3s) linear infinite;
+    animation: var(--d, 3s) linear infinite;
   }
   .pt::before {
     content: '';
@@ -280,9 +244,6 @@ export const styles = css`
   .pt.og::before {
     background: var(--primary-text-color);
   }
-  .pt.vy {
-    animation-name: py;
-  }
   .pt.d2 {
     animation-delay: calc(var(--d, 3s) / -2);
   }
@@ -296,7 +257,6 @@ export const styles = css`
   .nop .pt {
     display: none;
   }
-  ${unsafeCSS(along('px', false) + along('py', true))}
   @keyframes pulse {
     from {
       transform: scale(0.4);
@@ -701,6 +661,10 @@ export const styles = css`
     background: none;
   }
 
+  /* Reduced performance: one particle per flow instead of two */
+  ha-card[reduced] .pt.d2 {
+    display: none;
+  }
   /* Lite performance and reduced motion: no particles, no pulse */
   ha-card[lite] .pt,
   ha-card[lite] .n[pulse] > ha-icon::after {

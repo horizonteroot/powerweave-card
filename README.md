@@ -47,7 +47,7 @@ old wall tablet.
   blueprint, each in light and dark.
 - **Built for slow devices.** About 25 KB at load, only transform and opacity are ever
   animated, no work per animation frame, at most 300 elements on screen, and everything
-  pauses when the card is off screen. A lite mode switches itself on where it is needed.
+  pauses when the card is off screen. Effects step down on their own where the device stutters.
   See [Performance](#performance).
 - **Accessible.** Keyboard navigation, labels for screen readers, 44 px touch targets on
   phones, and no motion when the device asks for less.
@@ -93,7 +93,7 @@ switch between **Now** and **Today**. This happens when the card is narrower tha
 
 Sky, sparklines and the time machine are on in the wide layout and off in the others
 unless you switch them on yourself. Particles run in the compact layout only with
-`performance_mode: full`.
+`performance_mode: full` or `reduced`.
 
 ### Examples
 
@@ -261,7 +261,8 @@ groups:
 | `compact_width`            | `440`          | Card width in px under which the compact layout turns vertical, if the card is free to grow. |
 | `style`                    | `aurora`       | `aurora`, `minimal` or `blueprint`.                                                          |
 | `display_mode`             | `normal`       | `ambient` for wall tablets: large figures, no borders, dimmed at night, pixel shift.         |
-| `performance_mode`         | `auto`         | `auto`, `full` or `lite`. See [Performance](#performance).                                   |
+| `performance_mode`         | `auto`         | `auto`, `full`, `reduced` or `lite`. See [Performance](#performance).                        |
+| `debug`                    | `false`        | Write the performance level in effect, and why, to the browser console.                      |
 | `show_status`              | `true`         | Self-sufficiency and grid import or export under the title.                                  |
 | `max_visible`              | `8`            | Consumer rows shown before the rest fold into "Others".                                      |
 | `min_power`                | `0`            | Consumers under this power (W) fold into "Others".                                           |
@@ -344,10 +345,13 @@ PowerWeave is meant for dashboards that stay open all day on modest hardware.
   hidden or the card is removed.
 - The editor, the time machine, the focus view, the dialog, the confetti and the history
   loader are separate files that load the first time they are needed.
-- `performance_mode: auto` turns to **lite** when the device asks for reduced motion or
-  data saving, has four cores or fewer or 2 GB of memory or less, or stumbles during the
-  first minute. Lite has no particles, animated figures or moments.
-- Works in Chrome and Android WebView 90 or newer and Safari 14 or newer.
+- `performance_mode: auto` starts with every effect and measures how smoothly the device
+  draws. With sustained stutter it steps down to **reduced** (half the particles, only on
+  the larger flows) and, if that is not enough, to **lite** (no particles, animated
+  figures or moments). Reduced motion and data saving go straight to lite. See
+  [Performance mode](docs/configuration.md#performance-mode).
+- Uses nothing newer than Chrome and Android WebView 90 or Safari 14, and is tested on
+  every push in Chromium 90, current Chromium and WebKit with an iPhone profile.
 
 |                                                     |                                     |
 | --------------------------------------------------- | ----------------------------------- |
@@ -367,6 +371,7 @@ pnpm test    # unit and render tests
 pnpm lint
 pnpm bench   # update benchmark with 40 consumers
 pnpm size    # size budget of every file in dist/
+pnpm browsers # render and particle checks in Chromium and WebKit (as an iPhone 15)
 pnpm perf    # every layout on a CPU slowed down four times (needs Chrome or Chromium);
              # add --quick for a 6 s per case local check
 pnpm demo    # writes demo/index.html, a playground with simulated data

@@ -6,6 +6,7 @@ export const DEFAULTS: Options = {
   compact_width: 440,
   metric: 'home',
   performance_mode: 'auto',
+  debug: false,
   display_mode: 'normal',
   style: 'aurora',
   focus: false,

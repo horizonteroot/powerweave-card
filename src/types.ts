@@ -72,7 +72,8 @@ export interface Options {
   orientation: 'auto' | 'horizontal' | 'vertical';
   compact_width: number;
   metric: 'solar' | 'grid' | 'home' | 'self_consumption' | 'battery';
-  performance_mode: 'auto' | 'full' | 'lite';
+  performance_mode: 'auto' | 'full' | 'reduced' | 'lite';
+  debug: boolean;
   display_mode: 'normal' | 'ambient';
   style: 'aurora' | 'minimal' | 'blueprint';
   focus: boolean;

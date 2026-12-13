@@ -80,7 +80,7 @@
   "l.flow_max_width": "Maximum flow width (px)",
   "h.flow_max_width": "Width of a flow that carries all the power.",
   "l.particles": "Animated particles",
-  "h.particles": "Dots moving along each flow. Off in lite performance, and in the compact layout unless the performance mode is \"Full\".",
+  "h.particles": "Dots moving along each flow. Off in lite performance, and in the compact layout unless the performance mode is \"Full\" or \"Reduced\".",
   "l.particle_duration_min": "Fastest particle cycle (s)",
   "h.particle_duration_min": "Cycle time at the reference power or above.",
   "l.particle_duration_max": "Slowest particle cycle (s)",
@@ -126,6 +126,8 @@
   "blueprint": "Blueprint",
   "full": "Full",
   "lite": "Lite",
+  "reduced": "Reduced",
+  "level_now": "On this device right now: {level}.",
   "home": "Home",
   "self_consumption": "Self-consumption",
   "layout.help": "The card picks a layout from its own width and height, not from the window. Choose one to pin it.",
@@ -159,5 +161,7 @@
   "l.style": "Style",
   "h.style": "All three follow the light or dark theme of Home Assistant.",
   "l.performance_mode": "Performance mode",
-  "h.performance_mode": "Automatic turns to lite on slow devices or when reduced motion or data saving is on. Lite has no particles, animated figures or moments."
+  "h.performance_mode": "Automatic starts with every effect and measures how smoothly the device draws: with sustained stutter it goes down to reduced, and to lite if the stutter goes on. Reduced motion or data saving go straight to lite. Reduced has half the particles, only on the larger flows. Lite has no particles, animated figures or moments.",
+  "l.debug": "Debug messages",
+  "h.debug": "Writes to the browser console the performance level in effect, why it was chosen and the browser's user agent."
 }
