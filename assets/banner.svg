@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400">
+  <rect width="1280" height="400" rx="36" fill="#006fff"/>
+  <g fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="10" stroke-linecap="round">
+    <path d="M1060 200C1150 200 1170 70 1280 70"/>
+    <path d="M1060 200C1160 200 1180 135 1280 135"/>
+    <path d="M1060 200H1280"/>
+    <path d="M1060 200C1160 200 1180 265 1280 265"/>
+    <path d="M1060 200C1150 200 1170 330 1280 330"/>
+  </g>
+  <g transform="translate(70 40) scale(.625)">
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M128 256C196 256 204 178 256 178C326 178 300 376 392 376" stroke="#fff" stroke-width="28"/>
+    <path d="M128 256H392" stroke="#006fff" stroke-width="56"/>
+    <path d="M128 256H392" stroke="#fff" stroke-width="28"/>
+    <path d="M128 256C196 256 204 334 256 334C326 334 300 136 392 136" stroke="#006fff" stroke-width="56"/>
+    <path d="M128 256C196 256 204 334 256 334C326 334 300 136 392 136" stroke="#fff" stroke-width="28"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="124" cy="256" r="34"/>
+    <circle cx="396" cy="136" r="24"/>
+    <circle cx="396" cy="256" r="24"/>
+    <circle cx="396" cy="376" r="24"/>
+  </g>
+  </g>
+  <text x="400" y="205" fill="#fff" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="104" font-weight="700" letter-spacing="-2">PowerWeave</text>
+  <text x="404" y="268" fill="#fff" fill-opacity=".92" font-family="Inter, 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="34" font-weight="400">Every watt, every load — beautifully light</text>
+</svg>

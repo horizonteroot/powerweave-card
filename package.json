@@ -1,0 +1,40 @@
+{
+  "name": "powerweave-card",
+  "version": "0.1.0",
+  "description": "A lightweight Home Assistant power flow card with unlimited consumers",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/horizonteroot/powerweave-card.git"
+  },
+  "scripts": {
+    "build": "vite build",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "bench": "vitest run --config vitest.bench.config.ts --disable-console-intercept",
+    "size": "node scripts/size.mjs",
+    "assets": "node scripts/assets.mjs && node scripts/preview.mjs --shoot",
+    "demo": "node scripts/preview.mjs"
+  },
+  "dependencies": {
+    "lit": "^3.3.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@mdi/js": "^7.4.47",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "happy-dom": "^21.0.4",
+    "prettier": "^3.10.2",
+    "terser": "^5.51.4",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "packageManager": "pnpm@12.29.0"
+}
