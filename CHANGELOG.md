@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The performance test measures three times the cases whose main-thread time has a
+  limit that fails the test (compact in full mode, compact and mini in lite mode) and
+  compares the median with the limit, so one noisy run in CI does not decide the
+  result. It prints the three figures and the median. The full pass now takes about
+  nine minutes, and the time limits in CI are longer.
+
 ## [0.2.1] - 2026-12-13
 
 ### Changed

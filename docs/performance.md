@@ -65,10 +65,11 @@ measures each layout in full mode, in lite mode and with the card scrolled out o
 
 There are two passes:
 
-- The **full pass** measures each of the nine cases for 30 seconds and takes about five
-  minutes. It is the default, and the only one CI runs, on every push, with a time
-  limit of 15 minutes.
-- The **quick pass**, `pnpm perf --quick`, measures each case for 6 seconds. It is a
+- The **full pass** measures each of the nine cases for 30 seconds. The three cases
+  whose main-thread time has a limit that fails the test are measured three times,
+  which makes 15 runs and about nine minutes. It is the default, and the only one CI
+  runs, on every push, with a time limit of 25 minutes.
+- The **quick pass**, `pnpm perf --quick`, measures each case once, for 6 seconds. It is a
   local check while working on the card; the script refuses to run it in CI.
 
 The figures below are from the **full pass**, in headless Chrome on an Apple M-series
@@ -76,19 +77,29 @@ laptop slowed down four times.
 
 | Layout             | Mode   | Tasks over 50 ms | Main thread | Script | Style and layout | Paint and the rest | Memory drift | Frames per second |
 | ------------------ | ------ | ---------------- | ----------- | ------ | ---------------- | ------------------ | ------------ | ----------------- |
-| Wide, 1200 px      | full   | 0                | 6.14 %      | 0.19 % | 2.86 %           | 3.09 %             | +0.06 MB     | 60.0              |
-| Wide, 1200 px      | lite   | 0                | 0.76 %      | 0.11 % | 0.11 %           | 0.54 %             | +0.05 MB     | 60.0              |
-| Wide, 1200 px      | hidden | 0                | 0.08 %      | 0.03 % | 0.00 %           | 0.05 %             | +0.03 MB     | —                 |
-| Compact, 400 × 376 | full   | 0                | 4.86 %      | 0.20 % | 2.25 %           | 2.41 %             | +0.07 MB     | 60.0              |
-| Compact, 400 × 376 | lite   | 0                | 0.70 %      | 0.14 % | 0.08 %           | 0.48 %             | +0.06 MB     | 60.0              |
-| Compact, 400 × 376 | hidden | 0                | 0.06 %      | 0.02 % | 0.00 %           | 0.05 %             | +0.03 MB     | —                 |
-| Mini, 400 × 184    | full   | 0                | 0.58 %      | 0.11 % | 0.05 %           | 0.42 %             | +0.04 MB     | 60.0              |
-| Mini, 400 × 184    | lite   | 0                | 0.52 %      | 0.08 % | 0.03 %           | 0.40 %             | +0.04 MB     | 60.0              |
+| Wide, 1200 px      | full   | 0                | 7.02 %      | 0.21 % | 3.39 %           | 3.42 %             | +0.06 MB     | 60.0              |
+| Wide, 1200 px      | lite   | 0                | 1.00 %      | 0.14 % | 0.12 %           | 0.74 %             | +0.05 MB     | 60.0              |
+| Wide, 1200 px      | hidden | 0                | 0.07 %      | 0.02 % | 0.00 %           | 0.05 %             | +0.03 MB     | —                 |
+| Compact, 400 × 376 | full   | 0                | 5.40 %      | 0.20 % | 2.51 %           | 2.69 %             | +0.07 MB     | 60.0              |
+| Compact, 400 × 376 | lite   | 0                | 0.67 %      | 0.12 % | 0.09 %           | 0.47 %             | +0.06 MB     | 60.0              |
+| Compact, 400 × 376 | hidden | 0                | 0.08 %      | 0.02 % | 0.00 %           | 0.06 %             | +0.03 MB     | —                 |
+| Mini, 400 × 184    | full   | 0                | 0.53 %      | 0.09 % | 0.05 %           | 0.39 %             | +0.04 MB     | 60.0              |
+| Mini, 400 × 184    | lite   | 0                | 0.56 %      | 0.09 % | 0.04 %           | 0.44 %             | +0.04 MB     | 60.0              |
 | Mini, 400 × 184    | hidden | 0                | 0.06 %      | 0.02 % | 0.00 %           | 0.04 %             | +0.03 MB     | —                 |
 
 "Main thread" is everything the browser does on its main thread. It is split into the
 card's script, style recalculation and layout, and the rest: painting, compositing and
 the fixed cost of producing each frame.
+
+The three cases with a main-thread limit are measured three times, and the limit is
+compared with the median, so that one noisy run on a shared CI machine does not decide
+the result. Their row in the table above is the median run. The three runs:
+
+| Layout             | Mode | Run 1  | Run 2  | Run 3  | Median | Limit |
+| ------------------ | ---- | ------ | ------ | ------ | ------ | ----- |
+| Compact, 400 × 376 | full | 5.40 % | 5.87 % | 5.32 % | 5.40 % | 25 %  |
+| Compact, 400 × 376 | lite | 0.73 % | 0.66 % | 0.67 % | 0.67 % | 15 %  |
+| Mini, 400 × 184    | lite | 0.58 % | 0.56 % | 0.55 % | 0.56 % | 15 %  |
 
 Limits, which fail the test: no task over 50 ms after loading, script at most 2 % of
 the time, memory within ±2 MB (with a forced collection before each reading), at least
