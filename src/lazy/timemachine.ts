@@ -8,7 +8,8 @@ const FRAME = 33;
 
 // Every rule is scoped to the host: the style element lives in the card's shadow root.
 const CSS = `
-.tm .w{display:flex;align-items:center;gap:8px;margin-top:10px}
+.tm .w{display:flex;align-items:center;margin-top:10px}
+.tm .w>*+*{margin-left:8px}
 .tm button{border:0;border-radius:14px;min-width:28px;height:28px;padding:0 8px;font:inherit;font-size:12px;cursor:pointer;color:var(--primary-text-color);background:var(--secondary-background-color)}
 .tm button[on]{color:var(--text-primary-color,#fff);background:var(--primary-color)}
 .tm .bar{position:relative;flex:1;height:34px;border-radius:8px;overflow:hidden;cursor:ew-resize;touch-action:none;outline:0;background:var(--secondary-background-color)}

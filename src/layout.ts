@@ -5,6 +5,10 @@ export interface Box {
   h: number;
   /** Flow path, empty when the node draws none. */
   d: string;
+  /** Ends of the flow [x1, y1, x2, y2], used to move the particles. */
+  a?: number[];
+  /** The flow runs top to bottom (sources of the vertical layout). */
+  v?: boolean;
 }
 
 export interface Layout {
@@ -44,24 +48,46 @@ const spread = (i: number, count: number, band: number) =>
 const PAD = 8;
 const HEAD = 26;
 
-/** Positions of every node and flow. Pure: depends only on the size and the row shapes. */
-export function layout(width: number, sources: number, rows: RowShape[], compact: boolean): Layout {
-  return compact ? vertical(width, sources, rows) : wide(width, sources, rows);
+export interface LayoutOptions {
+  /** Sources on top, home in the middle, consumers as a list below. */
+  vertical?: boolean;
+  /** Tighter metrics for the compact layout. */
+  small?: boolean;
+  /** Height the drawing must fit in, or 0 when it is free to grow. */
+  avail?: number;
 }
 
-function wide(w: number, ns: number, rows: RowShape[]): Layout {
-  const r = 44;
-  const sw = clamp(w * 0.26, 96, 170);
-  const cw = clamp(w * 0.38, 140, 260);
+/** Positions of every node and flow. Pure: depends only on the size and the row shapes. */
+export function layout(
+  width: number,
+  sources: number,
+  rows: RowShape[],
+  options: LayoutOptions = {},
+): Layout {
+  return options.vertical
+    ? vertical(width, sources, rows)
+    : wide(width, sources, rows, !!options.small, options.avail ?? 0);
+}
+
+function wide(w: number, ns: number, rows: RowShape[], small: boolean, avail: number): Layout {
+  const r = small ? 36 : 44;
+  const sw = small ? clamp(w * 0.27, 90, 130) : clamp(w * 0.26, 96, 170);
+  const cw = small ? clamp(w * 0.34, 120, 180) : clamp(w * 0.38, 140, 260);
   const hx = Math.round(sw + (w - sw - cw) / 2);
-  const pitch = rows.length <= 8 ? 46 : rows.length <= 16 ? 38 : 32;
-  const sp = 58;
-  let listH = 0;
+  let slots = 0;
   let flows = 0;
   for (const row of rows) {
-    listH += row.head ? HEAD : pitch;
+    slots += row.head ? HEAD / 46 : 1;
     if (!row.head) flows++;
   }
+  let pitch = rows.length <= 8 ? 46 : rows.length <= 16 ? 38 : 32;
+  let sp = small ? 52 : 58;
+  if (avail > 0) {
+    // Fixed height: squeeze rows and sources until they fit.
+    pitch = clamp(Math.floor((avail - 2 * PAD) / Math.max(1, slots)), 30, 46);
+    sp = clamp(Math.floor((avail - 2 * PAD) / Math.max(1, ns)), 40, sp);
+  }
+  const listH = rows.reduce((sum, row) => sum + (row.head ? HEAD : pitch), 0);
   const half = Math.max(r + 6, (ns * sp) / 2, Math.min(listH / 2, 170));
   const hy = PAD + half;
   const h = Math.max(hy + half, PAD + listH) + PAD;
@@ -76,6 +102,7 @@ function wide(w: number, ns: number, rows: RowShape[]): Layout {
       w: n(sw),
       h: sp - 8,
       d: curveX(sw, yc, hx - Math.sqrt(r * r - o * o), hy + o),
+      a: [sw, yc, hx - Math.sqrt(r * r - o * o), hy + o],
     });
   }
 
@@ -86,11 +113,13 @@ function wide(w: number, ns: number, rows: RowShape[]): Layout {
     const height = row.head ? HEAD : pitch;
     const indent = row.child ? 12 : 0;
     let d = '';
+    let a: number[] | undefined;
     if (!row.head) {
       const o = spread(f++, flows, r * 0.6);
-      d = curveX(hx + Math.sqrt(r * r - o * o), hy + o, w - cw + indent, y + height / 2);
+      a = [hx + Math.sqrt(r * r - o * o), hy + o, w - cw + indent, y + height / 2];
+      d = curveX(a[0], a[1], a[2], a[3]);
     }
-    out.push({ x: n(w - cw + indent), y: n(y + 2), w: n(cw - indent), h: height - 4, d });
+    out.push({ x: n(w - cw + indent), y: n(y + 2), w: n(cw - indent), h: height - 4, d, a });
     y += height;
   }
   return {
@@ -113,7 +142,7 @@ function vertical(w: number, ns: number, rows: RowShape[]): Layout {
   const cols = Math.min(ns, 3) || 1;
   const lines = Math.ceil(ns / cols);
   const bw = (w - (cols - 1) * gap) / cols;
-  const bh = 46;
+  const bh = 48;
   const hx = Math.round(w / 2);
   const hy = PAD + lines * (bh + gap) + 20 + r;
 
@@ -128,13 +157,15 @@ function vertical(w: number, ns: number, rows: RowShape[]): Layout {
       w: n(bw),
       h: bh,
       d: curveY(x + bw / 2, y + bh, hx + o, hy - Math.sqrt(r * r - o * o)),
+      a: [x + bw / 2, y + bh, hx + o, hy - Math.sqrt(r * r - o * o)],
+      v: true,
     });
   }
 
   const out: Box[] = [];
   let y = hy + r + 12;
   for (const row of rows) {
-    const height = row.head ? HEAD : 44;
+    const height = row.head ? HEAD : 48;
     const indent = row.child ? 12 : 0;
     const line = y + height - 6;
     out.push({
@@ -143,6 +174,7 @@ function vertical(w: number, ns: number, rows: RowShape[]): Layout {
       w: w - indent,
       h: height - 4,
       d: row.head ? '' : `M${indent + 4} ${line}L${w - 4} ${line}`,
+      a: row.head ? undefined : [indent + 4, line, w - 4, line],
     });
     y += height;
   }

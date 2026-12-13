@@ -1,6 +1,6 @@
 {
   "name": "powerweave-card",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A lightweight Home Assistant power flow card with unlimited consumers",
   "license": "MIT",
   "private": true,
@@ -16,6 +16,7 @@
     "test": "vitest run",
     "bench": "vitest run --config vitest.bench.config.ts --disable-console-intercept",
     "size": "node scripts/size.mjs",
+    "perf": "node scripts/perf.mjs",
     "assets": "node scripts/assets.mjs && node scripts/preview.mjs --shoot",
     "demo": "node scripts/preview.mjs"
   },
@@ -29,6 +30,7 @@
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",
     "happy-dom": "^21.0.4",
+    "playwright-core": "^1.66.0",
     "prettier": "^3.10.2",
     "terser": "^5.51.4",
     "typescript": "~5.9.3",

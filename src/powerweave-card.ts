@@ -1,16 +1,17 @@
 import { LitElement, css, html, nothing, svg, type TemplateResult } from 'lit';
 import { runAction } from './actions';
 import { DEFAULTS, normalize } from './config';
-import type { Day, TimeApi, TimeMachine } from './lazy/api';
+import type { Day, FocusApi, Overlay, TimeApi, TimeMachine, Totals } from './lazy/api';
 import { layout, type Box, type Layout } from './layout';
 import { localize } from './localize';
+import { pickLayout, type Mode } from './mode';
 import { compute, type Model } from './model';
 import { costRate, dayKey, price, step, type Money } from './money';
 import { RowBuilder, rowPower, rowsKey, type Row } from './rows';
 import { sunAt } from './sky';
-import { SPARK, sparkPath } from './spark';
+import { SPARK, sparkClip } from './spark';
 import { styles } from './styles';
-import type { CardConfig, Cfg, Hass, HassEntity, SourceConfig } from './types';
+import type { CardConfig, Cfg, Hass, HassEntity, NodeConfig, SourceConfig } from './types';
 import { formatPower, formatState, separator, watts } from './units';
 import { VERSION } from './version';
 
@@ -42,6 +43,17 @@ const PALETTE = [
 const MUTED = 'var(--disabled-text-color,#9e9e9e)';
 const SLOT = 300000;
 const LEVELS = 12;
+/** Pixel offsets used by the ambient display against screen burn-in. */
+const SHIFT = [
+  [0, 0],
+  [1, 0],
+  [1, 1],
+  [2, 1],
+  [2, 2],
+  [1, 2],
+  [0, 1],
+];
+const cap = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 const nz = (value: number): number => (value > 0 ? value : 0);
 /** History is optional: a failure is reported once in the console and the card carries on. */
@@ -74,32 +86,51 @@ interface Item {
   name: string;
   el: HTMLElement;
   v: Element;
-  e: Element | null;
-  o: Element | null;
+  /** Second line: state of charge, forecast, "% solar", secondary entity. */
+  s: Element | null;
   f: SVGElement | null;
-  sp: Element | null;
+  /** Particles of the flow. */
+  p: HTMLElement[];
+  /** Whether the row draws a sparkline. */
+  sp: boolean;
+  /** The second line is written to an attribute of `s` instead of its text. */
+  sa: boolean;
+  /** Control button. */
+  c: Element | null;
   cur: number;
   from: number;
   to: number;
   na: boolean;
+  fresh: boolean;
   txt: string;
   aria: string;
   w: number;
   lv: number;
   bits: number;
-  pct: string | null;
-  ref: HassEntity | null | undefined;
+  sub: string | null;
+  cref: HassEntity | null | undefined;
 }
+
+type Metric = 'solar' | 'grid' | 'home' | 'self_consumption' | 'battery';
 
 export class PowerWeaveCard extends LitElement {
   static styles = styles;
 
   private _cfg?: Cfg;
+  private _raw?: CardConfig;
   private _hass?: Hass;
   private _last: (HassEntity | undefined)[] = [];
   private _lang?: string;
   private _sep = '.';
+  /** Where the dashboard placed the card: "grid" (sections), "panel" or "masonry". */
+  private _place?: string;
+  private _hostW = 0;
+  private _hostH = 0;
   private _w = 0;
+  private _mode?: Mode;
+  private _vert = false;
+  private _side = false;
+  private _lite = false;
   private _L?: Layout;
   private _rows: Row[] = [];
   private _key = '';
@@ -108,6 +139,9 @@ export class PowerWeaveCard extends LitElement {
   private _m?: Model;
   private _items: Item[] = [];
   private _ref = 1;
+  /** Elements and last values of the mini and tile layouts. */
+  private _sx: HTMLElement[] = [];
+  private _sxv: string[] = [];
 
   private _dirty = false;
   private _timer = 0;
@@ -118,22 +152,32 @@ export class PowerWeaveCard extends LitElement {
   private _visible = true;
   private _ro?: ResizeObserver;
   private _io?: IntersectionObserver;
+  private _po?: PerformanceObserver;
+  private _long = 0;
 
+  private _card: HTMLElement | null = null;
   private _stage: Element | null = null;
   private _stops: Element[][] = [];
   private _ring: SVGElement[] = [];
   private _mixKey = '';
   private _stEl: Element | null = null;
+  private _bdEl: Element | null = null;
   private _status = '';
+  private _badge = '';
   private _chips: { el: Element; ref: HassEntity | null | undefined }[] = [];
   private _costEl: Element | null = null;
   private _savedEl: Element | null = null;
   private _moneyTxt = '';
   private _skyEl: Element | null = null;
-  private _skyT = 0;
+  private _minT = 0;
   private _hl: string | null = null;
   private _hold = 0;
   private _held = false;
+  private _downX = 0;
+  private _downY = 0;
+  private _shift = 0;
+  private _shiftT = 0;
+  private _sunUp?: boolean;
 
   private _sp: Float32Array[] = [];
   private _acc: number[] = [];
@@ -156,6 +200,12 @@ export class PowerWeaveCard extends LitElement {
   private _scrubAt = -1;
   private _tm?: TimeMachine;
   private _tmOpen = false;
+  private _today = false;
+  private _tot?: Totals;
+  private _totT = 0;
+  private _dv: Element[] = [];
+  private _dlg?: { update(hass: Hass): void; close(): void };
+  private _focus?: Overlay;
 
   static async getConfigElement(): Promise<HTMLElement> {
     const editor = await import('./lazy/editor');
@@ -186,7 +236,9 @@ export class PowerWeaveCard extends LitElement {
   setConfig(raw: CardConfig): void {
     const cfg = normalize(raw);
     this._closeTime();
+    this._focus?.close();
     this._cfg = cfg;
+    this._raw = raw;
     this._last = [];
     this._builder = new RowBuilder(cfg);
     this._open = load('powerweave-open-' + cfg.key) ?? {};
@@ -201,8 +253,12 @@ export class PowerWeaveCard extends LitElement {
     this._spFilled = false;
     this._day = undefined;
     this._dayP = undefined;
+    this._tot = undefined;
+    this._mode = undefined;
     this._key = '';
     this._L = undefined;
+    this._long = 0;
+    this._setLite(this._slow());
     this._dirty = true;
     this.requestUpdate();
     if (this._hass) {
@@ -213,6 +269,7 @@ export class PowerWeaveCard extends LitElement {
 
   set hass(hass: Hass) {
     this._hass = hass;
+    this._dlg?.update(hass);
     if (this._cfg && this._sync(hass)) {
       this._dirty = true;
       this._schedule();
@@ -223,12 +280,36 @@ export class PowerWeaveCard extends LitElement {
     return this._hass;
   }
 
+  /** Set by Home Assistant: "grid" in sections views, "panel" in panel views. */
+  set layout(place: string | undefined) {
+    if (place === this._place) return;
+    this._place = place;
+    this._L = undefined;
+    this._apply();
+  }
+
+  get layout(): string | undefined {
+    return this._place;
+  }
+
   getCardSize(): number {
-    return Math.ceil(((this._L?.h ?? 250) + 70) / 50);
+    const layout = this._cfg?.layout;
+    if (layout === 'tile') return 2;
+    if (layout === 'mini') return 3;
+    return this._L ? Math.ceil((this._L.h + 70) / 50) : 7;
   }
 
   getGridOptions(): Record<string, number | string> {
-    return { columns: 12, min_columns: 6, min_rows: 3 };
+    switch (this._cfg?.layout) {
+      case 'wide':
+        return { columns: 'full', min_columns: 12, min_rows: 6 };
+      case 'mini':
+        return { columns: 12, rows: 3, min_columns: 6, min_rows: 2 };
+      case 'tile':
+        return { columns: 4, rows: 2, min_columns: 3, min_rows: 1 };
+      default:
+        return { columns: 12, rows: 6, min_columns: 6, min_rows: 3 };
+    }
   }
 
   /** Compares only the entities the card uses, by state object reference. */
@@ -257,12 +338,30 @@ export class PowerWeaveCard extends LitElement {
     return changed;
   }
 
+  /** Whether "auto" performance should start in lite mode on this device. */
+  private _slow(): boolean {
+    const mode = this._cfg?.performance_mode;
+    if (mode !== 'auto') return mode === 'lite';
+    const nav = navigator as any;
+    return (
+      !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
+      nav.hardwareConcurrency <= 4 ||
+      nav.deviceMemory <= 2 ||
+      !!nav.connection?.saveData
+    );
+  }
+
+  private _setLite(lite: boolean): void {
+    this._lite = lite;
+    this._card?.toggleAttribute('lite', lite);
+  }
+
   connectedCallback(): void {
     super.connectedCallback();
     // Resizes are handled on the next frame, outside the observer's own delivery loop.
     this._ro = new ResizeObserver((entries) => {
-      const width = Math.round(entries[0].contentRect.width) - 24;
-      requestAnimationFrame(() => this._setWidth(width));
+      const { width, height } = entries[0].contentRect;
+      requestAnimationFrame(() => this._setSize(Math.round(width), Math.round(height)));
     });
     this._ro.observe(this);
     if (typeof IntersectionObserver !== 'undefined') {
@@ -272,6 +371,20 @@ export class PowerWeaveCard extends LitElement {
       });
       this._io.observe(this);
     }
+    // "auto" performance: more than three long tasks in the first minute means lite.
+    if (this._cfg?.performance_mode === 'auto' && !this._lite) {
+      try {
+        const started = performance.now();
+        this._po = new PerformanceObserver((list) => {
+          if (performance.now() - started < 60000) this._long += list.getEntries().length;
+          if (this._long > 3) this._setLite(true);
+          if (this._lite || performance.now() - started >= 60000) this._po?.disconnect();
+        });
+        this._po.observe({ entryTypes: ['longtask'] });
+      } catch {
+        // Long task reporting is not available in this browser.
+      }
+    }
     document.addEventListener('visibilitychange', this._setActive);
     this._setActive();
   }
@@ -280,19 +393,24 @@ export class PowerWeaveCard extends LitElement {
     super.disconnectedCallback();
     this._ro?.disconnect();
     this._io?.disconnect();
-    this._ro = this._io = undefined;
+    this._po?.disconnect();
+    this._ro = this._io = this._po = undefined;
     document.removeEventListener('visibilitychange', this._setActive);
     clearTimeout(this._hold);
     this._closeTime();
+    this._focus?.close();
+    this._dlg?.close();
     this._setActive();
     if (this._money) store(this._moneyKey, this._money);
   }
 
-  /** Width of the drawing area in px. Triggers a new layout when it changes. */
-  private _setWidth(width: number): void {
-    if (width === this._w || width <= 0) return;
-    this._w = width;
-    this._L = undefined;
+  /** Size of the card in px. Triggers a new layout when the width or the mode changes. */
+  private _setSize(width: number, height: number): void {
+    if (width <= 0 || (width === this._hostW && height === this._hostH)) return;
+    const resized = width !== this._hostW || this._place === 'grid';
+    this._hostW = width;
+    this._hostH = height;
+    if (resized) this._L = undefined;
     this._apply();
   }
 
@@ -304,6 +422,7 @@ export class PowerWeaveCard extends LitElement {
     this._stage?.toggleAttribute('paused', !active);
     if (active) {
       if (this._dirty) this._schedule();
+      this._wantSparks();
       return;
     }
     clearTimeout(this._timer);
@@ -334,19 +453,56 @@ export class PowerWeaveCard extends LitElement {
     return data ? data[this._scrubAt] : NaN;
   };
 
+  /** An effect that is on by default only in the wide layout. */
+  private _fx(name: 'sky' | 'sparklines' | 'time_machine'): boolean {
+    const cfg = this._cfg!;
+    if (this._mode !== 'wide' && this._mode !== 'compact') return false;
+    return cfg[name] && (!cfg.auto[name] || this._mode === 'wide');
+  }
+
   /** Recomputes the model and updates the screen; lays out again only when needed. */
   private _apply(): void {
     const cfg = this._cfg;
-    if (!cfg || !this._hass || this._w <= 0) return;
+    if (!cfg || !this._hass || this._hostW <= 0) return;
     const now = Date.now();
     const live = this._scrubAt < 0;
+    const fixed = this._place === 'grid' ? this._hostH : 0;
     this._dirty = false;
     this._lastApply = now;
+    const mode = pickLayout(cfg.layout, this._hostW, fixed, this._mode);
+    if (mode !== this._mode) {
+      this._mode = mode;
+      this._key = '';
+      if (mode !== 'wide' && mode !== 'compact') this._closeTime();
+    }
     const model = (this._m = compute(cfg, live ? this._val : this._valAt));
+    if (live) this._account(model, now);
+
+    if (mode === 'mini' || mode === 'tile') {
+      let key: string = mode;
+      if (mode === 'mini') {
+        this._rows = this._builder!.build(model, {}, now, 3).filter((row) => row.kind < 'h');
+        key += rowsKey(this._rows);
+      }
+      if (key !== this._key) {
+        this._key = key;
+        this._L = undefined;
+        this.requestUpdate();
+      } else this._paintSimple(model);
+      return;
+    }
+
+    const compact = mode === 'compact';
+    const vertical =
+      compact &&
+      (cfg.orientation === 'vertical' ||
+        (cfg.orientation === 'auto' && !fixed && this._hostW < cfg.compact_width));
+    // Height left for the drawing when the dashboard fixes the size of the card.
+    const avail = compact && fixed && !vertical ? fixed - 22 - (this._header() ? 46 : 0) : 0;
     if (live) {
-      this._account(model, now);
-      const rows = this._builder!.build(model, this._open, now);
-      const key = rowsKey(rows);
+      const limit = compact ? Math.min(5, Math.max(1, avail ? Math.floor(avail / 36) - 2 : 5)) : 0;
+      const rows = this._builder!.build(model, this._open, now, limit);
+      const key = mode + (vertical ? 'v' : '') + rowsKey(rows);
       if (key !== this._key) {
         this._key = key;
         this._rows = rows;
@@ -354,13 +510,18 @@ export class PowerWeaveCard extends LitElement {
       }
     }
     if (!this._L) {
-      const compact =
-        cfg.layout === 'compact' || (cfg.layout === 'auto' && this._w < cfg.compact_width);
-      this._L = layout(this._w, cfg.sources.length, this._rows, compact);
+      this._vert = vertical;
+      this._side = mode === 'wide' && this._place === 'panel' && this._hostW >= 900;
+      this._w = this._hostW - 24 - (this._side ? 220 : 0);
+      this._L = layout(this._w, cfg.sources.length, this._rows, {
+        vertical,
+        small: compact,
+        avail,
+      });
       this.requestUpdate();
       return;
     }
-    this._target(model, live && cfg.smoothing > 0 && this._active);
+    this._target(model, live && cfg.smoothing > 0 && this._active && !this._lite);
   }
 
   /** Per-minute sparkline buckets and the running savings total. */
@@ -386,9 +547,17 @@ export class PowerWeaveCard extends LitElement {
     const money = this._money;
     if (money) {
       const buy = price(this._hass!.states[cfg.price_entity!]);
-      if (!step(money, now, model.home * model.self, buy) && !this._moneyFix) {
+      if (
+        !step(money, now, model.home * model.self, buy) &&
+        !this._moneyFix &&
+        this._hass!.callWS
+      ) {
         this._moneyFix = true;
-        this._loadDay().then((day) => this._rebuildMoney(day), noHistory);
+        this._loadDay().then((day) => {
+          if (dayKey(day.start) !== dayKey(Date.now())) return;
+          money.saved = this._totals(day).saved;
+          this._moneyTxt = '';
+        }, noHistory);
       }
       if (now - this._moneyT > 60000) {
         this._moneyT = now;
@@ -397,24 +566,35 @@ export class PowerWeaveCard extends LitElement {
     }
   }
 
-  /** Recalculates today's savings from history after a gap or on first use. */
-  private _rebuildMoney(day: Day): void {
+  /** Energy and money totals of a day, integrated from its 5-minute history. */
+  private _totals(day: Day): Totals {
     const cfg = this._cfg!;
-    const money = this._money;
-    if (!money || dayKey(day.start) !== dayKey(Date.now())) return;
-    const prices = this._dayMap.get(cfg.price_entity!);
-    const current = price(this._hass!.states[cfg.price_entity!]);
+    const states = this._hass!.states;
+    const buys = this._dayMap.get(cfg.price_entity ?? '');
+    const sells = this._dayMap.get(cfg.export_price_entity ?? '');
+    const buyNow = price(states[cfg.price_entity ?? '']) || 0;
+    const sellNow = price(states[cfg.export_price_entity ?? '']) || 0;
     const keep = this._scrubAt;
-    let saved = 0;
+    const total: Totals = { solar: 0, imp: 0, exp: 0, home: 0, self: 0, cost: 0, saved: 0 };
+    const hours = SLOT / 3600000 / 1000;
     for (let i = 0; i < day.n; i++) {
       this._scrubAt = i;
       const model = compute(cfg, this._valAt);
-      const buy = prices && prices[i] === prices[i] ? prices[i] : current;
-      if (buy > 0) saved += ((model.home * model.self) / 1000) * buy * (SLOT / 3600000);
+      const buy = buys && buys[i] === buys[i] ? buys[i] : buyNow;
+      const sell = sells && sells[i] === sells[i] ? sells[i] : sellNow;
+      const self = model.home * model.self;
+      cfg.sources.forEach((source, k) => {
+        if (source.type === 'solar') total.solar += nz(model.src[k]) * hours;
+      });
+      total.imp += model.imp * hours;
+      total.exp += model.exp * hours;
+      total.home += model.home * hours;
+      total.self += self * hours;
+      total.cost += (model.imp * buy - model.exp * sell) * hours;
+      total.saved += self * buy * hours;
     }
     this._scrubAt = keep;
-    money.saved = saved;
-    this._moneyTxt = '';
+    return total;
   }
 
   private _loadDay(): Promise<Day> {
@@ -422,7 +602,7 @@ export class PowerWeaveCard extends LitElement {
     const hass = this._hass!;
     if (!this._dayP) {
       const ids = cfg.history.slice();
-      if (cfg.price_entity) ids.push(cfg.price_entity);
+      for (const id of [cfg.price_entity, cfg.export_price_entity]) if (id) ids.push(id);
       this._dayT = Date.now();
       this._dayP = import('./lazy/data')
         .then((data) => data.loadDay(hass, ids, cfg.key, Date.now()))
@@ -434,6 +614,20 @@ export class PowerWeaveCard extends LitElement {
       this._dayP.catch(() => (this._dayP = undefined));
     }
     return this._dayP;
+  }
+
+  /** Sparklines ask for their history only once the card is visible, in the wide layout. */
+  private _wantSparks(): void {
+    if (
+      this._spFilled ||
+      !this._active ||
+      this._mode !== 'wide' ||
+      !this._fx('sparklines') ||
+      !this._hass?.callWS
+    )
+      return;
+    this._spFilled = true;
+    this._loadDay().then((day) => this._fillSparks(day), noHistory);
   }
 
   /** Fills the empty sparkline minutes with the 5-minute history of the last hour. */
@@ -451,7 +645,37 @@ export class PowerWeaveCard extends LitElement {
       }
     });
     this._sparkDirty = true;
-    if (this._m && this._scrubAt < 0) this._target(this._m, false);
+    if (this._m && this._L && this._scrubAt < 0) this._target(this._m, false);
+  }
+
+  /** Loads (or refreshes) the totals shown in the "Today" panel. */
+  private _wantTotals(): void {
+    if (!this._dv.length || !this._hass?.callWS || Date.now() - this._totT < SLOT) return;
+    this._totT = Date.now();
+    if (Date.now() - this._dayT > SLOT) this._dayP = undefined;
+    this._loadDay().then((day) => {
+      this._tot = this._totals(day);
+      this._paintTotals();
+    }, noHistory);
+  }
+
+  private _paintTotals(): void {
+    const total = this._tot;
+    if (!total || this._dv.length < 5) return;
+    const energy = (value: number) => this._num(value, 1) + ' kWh';
+    const share = total.home > 0 ? Math.round((total.self / total.home) * 100) + ' % · ' : '';
+    [
+      energy(total.solar),
+      energy(total.imp),
+      energy(total.exp),
+      share + energy(total.self),
+      this._currency(total.cost),
+    ].forEach((text, i) => (this._dv[i].textContent = text));
+  }
+
+  private _num(value: number, decimals: number): string {
+    const text = value.toFixed(decimals);
+    return this._sep === '.' ? text : text.replace('.', this._sep);
   }
 
   private _fmt(value: number): string {
@@ -462,64 +686,90 @@ export class PowerWeaveCard extends LitElement {
     return localize(this._lang, key, value);
   }
 
+  /** "exporting 1.1 kW", "importing 400 W" or nothing when the grid is idle. */
+  private _gridText(model: Model): string {
+    const net = model.imp - model.exp;
+    return Math.abs(net) >= 10 ? this._t(net > 0 ? 'importing' : 'exporting', this._fmt(net)) : '';
+  }
+
   /** Sets the target value of every node and updates everything that is not animated. */
   private _target(model: Model, tween: boolean): void {
     const cfg = this._cfg!;
     const rows = this._rows;
     const states = this._hass!.states;
-    const origin = cfg.origin_tracking && model.supply > 0;
-    const val = this._scrubAt < 0 ? this._val : this._valAt;
+    const live = this._scrubAt < 0;
+    const wide = this._mode === 'wide';
+    const origin = wide && cfg.origin_tracking && model.supply > 0;
+    const moments = live && cfg.moments && !this._lite;
+    const val = live ? this._val : this._valAt;
     this._ref = Math.max(model.home, model.supply, 1);
     for (const it of this._items) {
       let power: number;
+      let sub = '';
+      let out = false;
       if (it.kind === 0) {
         const source = cfg.sources[it.i];
         power = model.src[it.i];
-        if (it.e) {
-          // The forecast follows the time machine; the state of charge is always live.
-          const state = states[source.soc_entity ?? ''];
-          const text = source.soc_entity
-            ? formatState(state, this._sep)
-            : this._t('forecast', this._fmt(val(source.forecast_entity) || 0));
-          if (text !== it.pct) it.e.textContent = it.pct = text;
-        }
+        if (source.soc_entity) sub = formatState(states[source.soc_entity], this._sep);
+        else if (source.forecast_entity)
+          sub = this._t('forecast', this._fmt(val(source.forecast_entity) || 0));
+        // Grid outage: reported by an entity, or the grid power itself is gone.
+        if (source.type === 'grid')
+          out = states[source.outage_entity ?? '']?.state === 'on' || (live && power !== power);
       } else if (it.kind === 1) {
         power = model.home;
-        const text = model.supply > 0 ? Math.round(model.self * 100) + ' %' : '';
-        if (text !== it.pct) it.e!.textContent = it.pct = text;
+        if (model.supply > 0) sub = Math.round(model.self * 100) + ' %';
       } else {
         const row = rows[it.i];
+        const consumer = row.ci >= 0 ? cfg.consumers[row.ci] : undefined;
         power = rowPower(row, model);
-        if (it.o) {
-          let text = '';
-          if (origin && power >= 1) {
-            let share = model.solarRest;
-            if (row.ci >= 0) {
-              if (cfg.consumers[row.ci].solar_first) share = model.solarFirst;
-            } else if (row.members && model.solarFirst !== share) {
-              share = 0;
-              for (const i of row.members)
-                share +=
-                  nz(model.cons[i]) *
-                  (cfg.consumers[i].solar_first ? model.solarFirst : model.solarRest);
-              share /= power;
-            }
-            text = this._t('pct_solar', Math.round(share * 100));
+        if (origin && power >= 1) {
+          let share = model.solarRest;
+          if (consumer) {
+            if (consumer.solar_first) share = model.solarFirst;
+          } else if (row.members && model.solarFirst !== share) {
+            share = 0;
+            for (const i of row.members)
+              share +=
+                nz(model.cons[i]) *
+                (cfg.consumers[i].solar_first ? model.solarFirst : model.solarRest);
+            share /= power;
           }
-          if (text !== it.pct) it.o.textContent = it.pct = text;
+          sub = this._t('pct_solar', Math.round(share * 100));
         }
-        if (it.e && row.ci >= 0) {
-          const id = cfg.consumers[row.ci].secondary_entity;
-          const state = id ? states[id] : undefined;
-          if (state !== it.ref) {
-            it.ref = state;
-            it.e.textContent = formatState(state, this._sep);
+        if (consumer) {
+          const extra = formatState(states[consumer.secondary_entity ?? ''], this._sep);
+          if (extra) sub += (sub ? ' · ' : '') + extra;
+          if (it.c) {
+            const state = states[consumer.control_entity!];
+            if (state !== it.cref) {
+              it.cref = state;
+              it.c.toggleAttribute('on', state?.state === 'on');
+            }
+          }
+          // Moment: a pulse the first time the consumer crosses its threshold.
+          const threshold = consumer.threshold ?? cfg.pulse_threshold;
+          if (moments && !it.fresh && it.to < threshold && power >= threshold) {
+            it.el.removeAttribute('pulse');
+            void it.el.offsetWidth;
+            it.el.setAttribute('pulse', '');
           }
         }
       }
+      if (it.s && sub !== it.sub) {
+        it.sub = sub;
+        if (it.sa) it.s.setAttribute('data-s', sub);
+        else it.s.textContent = sub;
+      }
+      it.fresh = false;
       it.na = power !== power;
       it.to = it.na ? 0 : power;
       it.from = it.cur;
+      if (out !== it.el.hasAttribute('out')) {
+        it.el.toggleAttribute('out', out);
+        it.f?.toggleAttribute('out', out);
+        it.bits = -1;
+      }
     }
     this._statics(model);
     cancelAnimationFrame(this._raf);
@@ -530,6 +780,7 @@ export class PowerWeaveCard extends LitElement {
     } else {
       this._paint(1);
     }
+    this._focus?.update();
   }
 
   private _frame = (time: number): void => {
@@ -542,8 +793,9 @@ export class PowerWeaveCard extends LitElement {
   private _paint(k: number): void {
     const cfg = this._cfg!;
     const done = k >= 1;
+    const small = this._mode === 'compact';
     const min = cfg.flow_min_width;
-    const max = this._L!.compact ? Math.min(6, cfg.flow_max_width) : cfg.flow_max_width;
+    const max = Math.min(cfg.flow_max_width, this._vert ? 6 : small ? 10 : 99);
     const scale = max / this._ref;
     for (const it of this._items) {
       const power = (it.cur = done ? it.to : it.from + (it.to - it.from) * k);
@@ -559,7 +811,8 @@ export class PowerWeaveCard extends LitElement {
         }
       }
       if (!done) continue;
-      const bits = (it.na ? 1 : 0) | (abs < 1 ? 2 : 0) | (power < -1 ? 4 : 0);
+      const off = abs < 1 || it.el.hasAttribute('out');
+      const bits = (it.na ? 1 : 0) | (off ? 2 : 0) | (power < -1 ? 4 : 0);
       if (bits !== it.bits) {
         it.bits = bits;
         it.el.toggleAttribute('na', it.na);
@@ -567,36 +820,38 @@ export class PowerWeaveCard extends LitElement {
           flow.toggleAttribute('off', abs < 1);
           flow.toggleAttribute('rev', power < -1);
         }
+        for (const dot of it.p) {
+          dot.toggleAttribute('off', off);
+          dot.toggleAttribute('rev', power < -1);
+        }
       }
-      if (flow && abs >= 1) {
+      if (it.p.length && !off) {
         const lv = Math.round(Math.min(1, abs / cfg.particle_reference_power) * LEVELS);
         if (lv !== it.lv) {
           it.lv = lv;
           const slow = 1 / cfg.particle_duration_max;
           const fast = 1 / cfg.particle_duration_min;
-          const duration = 1 / (slow + ((fast - slow) * lv) / LEVELS);
-          flow.style.setProperty('--d', duration.toFixed(2) + 's');
-          if (cfg.animation_fps > 0)
-            flow.style.setProperty(
-              '--n',
-              String(Math.max(1, Math.round(duration * cfg.animation_fps))),
-            );
+          const duration = (1 / (slow + ((fast - slow) * lv) / LEVELS)).toFixed(2) + 's';
+          for (const dot of it.p) dot.style.setProperty('--d', duration);
         }
       }
       if (txt !== it.aria) it.el.setAttribute('aria-label', it.name + ': ' + (it.aria = txt));
     }
   }
 
-  /** Origin gradient, ring, header, chips, sky and sparklines: only written on change. */
+  /** Origin shares, ring, header, chips, sky and sparklines: only written on change. */
   private _statics(model: Model): void {
     const cfg = this._cfg!;
     const states = this._hass!.states;
     const mix = model.mix;
-    let key = '';
+    let key = `${Math.round(model.solarRest * 100)},${Math.round(model.solarFirst * 100)};`;
     for (let k = 0; k < mix.rest.length; k++)
       key += `${Math.round(mix.rest[k] * 200)},${Math.round(mix.first[k] * 200)},${Math.round(mix.home[k] * 200)};`;
     if (key !== this._mixKey) {
       this._mixKey = key;
+      const stage = this._stage as HTMLElement | null;
+      stage?.style.setProperty('--sr', model.solarRest.toFixed(2));
+      stage?.style.setProperty('--sf', model.solarFirst.toFixed(2));
       [mix.rest, mix.first].forEach((shares, g) => {
         const stops = this._stops[g];
         let acc = 0;
@@ -617,10 +872,21 @@ export class PowerWeaveCard extends LitElement {
 
     if (this._stEl) {
       let text = model.supply > 0 ? this._t('self', Math.round(model.self * 100)) : '';
-      const net = model.imp - model.exp;
-      if (Math.abs(net) >= 10)
-        text += (text ? ' · ' : '') + this._t(net > 0 ? 'importing' : 'exporting', this._fmt(net));
+      const grid = this._gridText(model);
+      if (grid) text += (text ? ' · ' : '') + grid;
       if (text !== this._status) this._stEl.textContent = this._status = text;
+    }
+    if (this._bdEl) {
+      const outage = this._items.some((it) => it.el.hasAttribute('out'));
+      let badge = '';
+      if (outage) badge = this._t('outage');
+      else if (!cfg.moments) badge = '';
+      else if (model.supply > 0 && model.self >= 0.995 && model.imp < 10)
+        badge = model.exp >= 10 ? this._t('grid_export') : this._t('all_solar');
+      if (badge !== this._badge) {
+        this._bdEl.textContent = this._badge = badge;
+        this._bdEl.toggleAttribute('warn', outage);
+      }
     }
     for (let i = 0; i < this._chips.length; i++) {
       const chip = this._chips[i];
@@ -642,15 +908,15 @@ export class PowerWeaveCard extends LitElement {
       if (cost + saved !== this._moneyTxt) {
         this._moneyTxt = cost + saved;
         this._costEl.textContent = cost;
-        this._savedEl!.textContent = saved;
+        if (this._savedEl) this._savedEl.textContent = saved;
       }
     }
 
     const now = Date.now();
     const scrub = this._scrubAt >= 0;
-    if (this._skyEl && (scrub || now - this._skyT >= 60000)) {
-      this._skyT = scrub ? 0 : now;
-      this._sky(scrub ? this._day!.start + (this._scrubAt + 0.5) * SLOT : now);
+    if (scrub || now - this._minT >= 60000) {
+      this._minT = scrub ? 0 : now;
+      this._minute(scrub ? this._day!.start + (this._scrubAt + 0.5) * SLOT : now, !scrub);
     }
     if (this._sparkDirty && !scrub) {
       this._sparkDirty = false;
@@ -664,7 +930,7 @@ export class PowerWeaveCard extends LitElement {
           for (const i of row.members!) sum += nz(this._sp[i][j]);
           return sum;
         };
-        it.sp.setAttribute('d', sparkPath(at));
+        it.el.style.setProperty('--sp', sparkClip(at));
       }
     }
   }
@@ -690,24 +956,65 @@ export class PowerWeaveCard extends LitElement {
     }));
   }
 
-  /** Moves the sun (or the moon) along the arc. Called at most once a minute. */
-  private _sky(time: number): void {
-    const sky = this._skyEl!;
-    const attrs = this._hass!.states[this._cfg!.sun_entity]?.attributes;
+  /**
+   * Everything that changes slowly, run at most once a minute: the sun, the night
+   * dimming and pixel shift of the ambient display, the "Today" totals and the check
+   * for a 100 % solar day at sunset.
+   */
+  private _minute(time: number, live: boolean): void {
+    const cfg = this._cfg!;
+    const sunState = this._hass!.states[cfg.sun_entity];
+    const attrs = sunState?.attributes;
     const rising = Date.parse(attrs?.next_rising);
     const setting = Date.parse(attrs?.next_setting);
     const known = rising === rising && setting === setting;
-    sky.toggleAttribute('off', !known);
-    if (!known) return;
-    const sun = sunAt(time, rising, setting);
-    const x = 20 + sun.t * (this._w - 40);
-    const y = 42 - 136 * sun.t * (1 - sun.t);
-    sky.toggleAttribute('night', sun.night);
-    sky.querySelector('g')!.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
-    const format = this._clock();
-    const labels = sky.querySelectorAll('text');
-    labels[0].textContent = '↑ ' + format.format(sun.rise);
-    labels[1].textContent = format.format(sun.set) + ' ↓';
+    const sun = known ? sunAt(time, rising, setting) : undefined;
+    const sky = this._skyEl;
+    if (sky) {
+      sky.toggleAttribute('off', !sun);
+      if (sun) {
+        const x = 20 + sun.t * (this._w - 40);
+        const y = 42 - 136 * sun.t * (1 - sun.t);
+        sky.toggleAttribute('night', sun.night);
+        sky
+          .querySelector('g')!
+          .setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+        const labels = sky.querySelectorAll('text');
+        labels[0].textContent = '↑ ' + this._clock().format(sun.rise);
+        labels[1].textContent = this._clock().format(sun.set) + ' ↓';
+      }
+    }
+    if (!live) return;
+    const card = this._card;
+    if (card && cfg.display_mode === 'ambient') {
+      card.toggleAttribute('dim', !!sun?.night);
+      if (time - this._shiftT >= 120000) {
+        this._shiftT = time;
+        const [x, y] = SHIFT[(this._shift = (this._shift + 1) % SHIFT.length)];
+        card.style.transform = `translate(${x}px,${y}px)`;
+      }
+    }
+    this._wantTotals();
+    const up = sun ? !sun.night : undefined;
+    if (this._sunUp && up === false) this._sunset();
+    this._sunUp = up;
+  }
+
+  /** At sunset: a little confetti, once, if the whole day ran without the grid. */
+  private _sunset(): void {
+    const cfg = this._cfg!;
+    const key = 'powerweave-confetti-' + cfg.key;
+    const today = dayKey(Date.now());
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!cfg.moments || !cfg.confetti || this._lite || reduced || !this._active) return;
+    if (!this._hass?.callWS || load<string>(key) === today) return;
+    this._dayP = undefined;
+    this._loadDay().then((day) => {
+      const total = this._totals(day);
+      if (total.home <= 0 || total.imp > total.home * 0.005 || !this._card) return;
+      store(key, today);
+      return import('./lazy/confetti').then((chunk) => chunk.confetti(this._card!));
+    }, noHistory);
   }
 
   private _toggleTime = async (): Promise<void> => {
@@ -718,7 +1025,7 @@ export class PowerWeaveCard extends LitElement {
     const host = this.renderRoot.querySelector('.tm');
     if (!host || !this._cfg) return;
     this._tmOpen = true;
-    this.renderRoot.querySelector('.tb')?.setAttribute('on', '');
+    this.renderRoot.querySelector('.tb.th0')?.setAttribute('on', '');
     if (Date.now() - this._dayT > SLOT) this._dayP = undefined;
     try {
       const [chunk, day] = await Promise.all([import('./lazy/timemachine'), this._loadDay()]);
@@ -758,7 +1065,7 @@ export class PowerWeaveCard extends LitElement {
       },
       scrub: (index) => {
         this._scrubAt = index;
-        this._skyT = 0;
+        this._minT = 0;
         this._apply();
       },
     };
@@ -769,14 +1076,96 @@ export class PowerWeaveCard extends LitElement {
     this._tm?.destroy();
     this._tm = undefined;
     const root = this.renderRoot;
-    root?.querySelector('.tb')?.removeAttribute('on');
+    root?.querySelector('.tb.th0')?.removeAttribute('on');
     const host = root?.querySelector('.tm');
     if (host) host.textContent = '';
     if (this._scrubAt >= 0) {
       this._scrubAt = -1;
-      this._skyT = 0;
+      this._minT = 0;
       this._apply();
     }
+  }
+
+  /** Compact layout: opens the wide view in a dialog. */
+  private _expand = async (): Promise<void> => {
+    if (this._dlg || !this._raw || !this._hass) return;
+    try {
+      const chunk = await import('./lazy/dialog');
+      this._dlg = chunk.openDialog(
+        { ...this._raw, layout: 'wide', display_mode: 'normal' },
+        this._hass,
+        this._t('close'),
+        () => (this._dlg = undefined),
+      );
+    } catch (err) {
+      console.warn('PowerWeave: the detail view could not be opened', err);
+    }
+  };
+
+  /** Focus view of one consumer, with today's numbers. */
+  private async _openFocus(it: Item, index: number): Promise<void> {
+    const cfg = this._cfg!;
+    const consumer = cfg.consumers[index];
+    const card = this._card;
+    if (this._focus || !card) return;
+    const from = it.el.getBoundingClientRect();
+    try {
+      const chunk = await import('./lazy/focus');
+      const day = this._hass?.callWS ? await this._loadDay().catch(() => undefined) : undefined;
+      const data = day && consumer.entity ? this._dayMap.get(consumer.entity) : undefined;
+      let energy = 0;
+      let solar = 0;
+      const series = new Float32Array(288);
+      if (day && data) {
+        const keep = this._scrubAt;
+        for (let i = 0; i < day.n; i++) {
+          this._scrubAt = i;
+          const model = compute(cfg, this._valAt);
+          const power = nz(model.cons[index]);
+          series[i] = power;
+          energy += power;
+          solar += power * (consumer.solar_first ? model.solarFirst : model.solarRest);
+        }
+        this._scrubAt = keep;
+      }
+      const control = consumer.control_entity;
+      const api: FocusApi = {
+        title: it.name,
+        icon: it.el.querySelector('ha-icon')?.getAttribute('icon') ?? 'mdi:flash',
+        color: it.el.style.getPropertyValue('--c'),
+        from,
+        lite: this._lite,
+        power: () => this._find(it.id)?.txt ?? this._fmt(nz(this._m?.cons[index] ?? 0)),
+        energy: data ? this._num((energy * SLOT) / 3600000 / 1000, 1) + ' kWh' : '',
+        solar: data && energy > 0 ? this._t('pct_solar', Math.round((solar / energy) * 100)) : '',
+        series,
+        control: control
+          ? {
+              on: () => this._hass?.states[control]?.state === 'on',
+              toggle: () => this._control(index),
+            }
+          : undefined,
+        moreInfo: () => runAction(this, { entity: consumer.entity }, false),
+        t: (key) => this._t(key),
+        closed: () => (this._focus = undefined),
+      };
+      if (!this._focus && this.isConnected) this._focus = chunk.openFocus(card, api);
+    } catch (err) {
+      console.warn('PowerWeave: the focus view could not be opened', err);
+    }
+  }
+
+  /** Toggles (or presses) the control entity of a consumer. */
+  private _control(index: number): void {
+    const consumer = this._cfg!.consumers[index];
+    const id = consumer.control_entity;
+    if (!id || !this._hass?.callService) return;
+    const name = this._name(consumer, id);
+    if (consumer.control_confirm && !window.confirm(this._t('confirm', name))) return;
+    const domain = id.split('.')[0];
+    this._hass.callService(domain, /button$/.test(domain) ? 'press' : 'toggle', {
+      entity_id: id,
+    });
   }
 
   private _id(ev: Event): string | undefined {
@@ -792,31 +1181,55 @@ export class PowerWeaveCard extends LitElement {
     const cfg = this._cfg!;
     if (!it || !id) return;
     if (it.kind === 1) runAction(it.el, cfg.home, hold);
-    else if (it.kind === 0) {
-      const source = cfg.sources[it.i];
-      const entity = source.entity ?? source.import_entity ?? source.discharge_entity;
-      runAction(it.el, { ...source, entity }, hold);
-    } else {
+    else if (it.kind === 0) runAction(it.el, this._sourceNode(it.i), hold);
+    else {
       const row = this._rows[it.i];
-      if (row.ci >= 0) runAction(it.el, cfg.consumers[row.ci], hold);
-      else if (row.members && !hold) {
-        this._open[id] = !row.head;
-        store('powerweave-open-' + cfg.key, this._open);
-        this._apply();
+      if (row.ci >= 0) {
+        const consumer = cfg.consumers[row.ci];
+        const action = (hold ? consumer.hold_action : consumer.tap_action)?.action;
+        if (action === 'focus' || (!action && !hold && cfg.focus)) this._openFocus(it, row.ci);
+        else runAction(it.el, consumer, hold);
+      } else if (row.members && !hold) {
+        // The compact layout has no room to unfold a list: it opens the wide view.
+        if (this._mode === 'compact') this._expand();
+        else {
+          this._open[id] = !row.head;
+          store('powerweave-open-' + cfg.key, this._open);
+          this._apply();
+        }
       }
     }
   }
 
+  private _sourceNode(index: number): NodeConfig {
+    const source = this._cfg!.sources[index];
+    return {
+      ...source,
+      entity: source.entity ?? source.import_entity ?? source.discharge_entity,
+    };
+  }
+
   private _onClick = (ev: Event): void => {
+    const target = ev.target as Element;
+    const control = target.closest<HTMLElement>('.ct');
     if (this._held) this._held = false;
+    else if (control) this._control(Number(control.dataset.c));
     else this._act(this._id(ev), false);
+  };
+
+  /** Taps on the mini and tile layouts open more-info of the metric. */
+  private _onMetric = (ev: Event): void => {
+    const cell = (ev.target as Element).closest<HTMLElement>('[data-m]');
+    const key = (ev as KeyboardEvent).key;
+    if (!cell || (key && key !== 'Enter' && key !== ' ')) return;
+    runAction(cell, this._metricNode(cell.dataset.m as Metric), false);
   };
 
   private _onDown = (ev: Event): void => {
     const id = this._id(ev);
     clearTimeout(this._hold);
     this._held = false;
-    if (id)
+    if (id && !(ev.target as Element).closest('.ct'))
       this._hold = window.setTimeout(() => {
         this._held = true;
         this._act(id, true);
@@ -825,9 +1238,34 @@ export class PowerWeaveCard extends LitElement {
 
   private _onUp = (): void => clearTimeout(this._hold);
 
+  /** Swipe on the vertical compact layout: switches between "Now" and "Today". */
+  private _swipeDown = (ev: PointerEvent): void => {
+    this._downX = ev.clientX;
+    this._downY = ev.clientY;
+  };
+
+  private _swipeUp = (ev: PointerEvent): void => {
+    const dx = ev.clientX - this._downX;
+    if (this._vert && Math.abs(dx) > 60 && Math.abs(ev.clientY - this._downY) < 40) {
+      clearTimeout(this._hold);
+      this._held = true;
+      this._setToday(dx < 0);
+    }
+  };
+
+  private _setToday(today: boolean): void {
+    this._today = today;
+    this._card?.toggleAttribute('today', today);
+    this.renderRoot.querySelectorAll('.tv').forEach((tab, i) => {
+      tab.toggleAttribute('on', (i === 1) === today);
+      tab.setAttribute('aria-pressed', String((i === 1) === today));
+    });
+    if (today) this._wantTotals();
+  }
+
   private _onKey = (ev: KeyboardEvent): void => {
     const id = this._id(ev);
-    if (!id) return;
+    if (!id || (ev.target as Element).closest('.ct')) return;
     const step = (
       { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 } as Record<string, number>
     )[ev.key];
@@ -850,8 +1288,10 @@ export class PowerWeaveCard extends LitElement {
     if (id === this._hl) return;
     const set = (target: string | null, on: boolean) => {
       const it = this._find(target);
-      it?.el.toggleAttribute('on', on);
-      it?.f?.toggleAttribute('on', on);
+      if (!it) return;
+      it.el.toggleAttribute('on', on);
+      it.f?.toggleAttribute('on', on);
+      for (const dot of it.p) dot.toggleAttribute('on', on);
     };
     set(this._hl, false);
     this._hl = id;
@@ -879,38 +1319,241 @@ export class PowerWeaveCard extends LitElement {
     );
   }
 
+  private _header(): boolean {
+    const cfg = this._cfg!;
+    return !!(
+      cfg.title ||
+      cfg.show_status ||
+      cfg.chips.length ||
+      cfg.price_entity ||
+      cfg.time_machine
+    );
+  }
+
+  /** Index of the first source of a type, or -1. */
+  private _first(type: string): number {
+    return this._cfg!.sources.findIndex((source) => source.type === type);
+  }
+
+  /** Entity, colour, icon and label behind a metric of the mini and tile layouts. */
+  private _metricNode(metric: Metric): NodeConfig {
+    const cfg = this._cfg!;
+    if (metric === 'home')
+      return {
+        ...cfg.home,
+        name: cfg.home.name ?? this._t('home'),
+        icon: cfg.home.icon ?? 'mdi:home',
+        color: cfg.home.color ?? 'var(--primary-color)',
+      };
+    const type = metric === 'self_consumption' ? 'solar' : metric;
+    const index = this._first(type);
+    const source = index >= 0 ? this._sourceNode(index) : {};
+    return {
+      entity: source.entity,
+      tap_action: source.tap_action,
+      name: this._t(metric === 'self_consumption' ? 'self_short' : type),
+      icon: metric === 'self_consumption' ? 'mdi:leaf' : SOURCE_ICON[type],
+      color: index >= 0 ? this._sourceColor(index) : SOURCE_COLOR[type],
+    };
+  }
+
+  /** Value and context line of a metric. */
+  private _metric(metric: Metric, model: Model): [string, string] {
+    const cfg = this._cfg!;
+    const sum = (type: string) =>
+      cfg.sources.reduce((total, s, k) => total + (s.type === type ? model.src[k] || 0 : 0), 0);
+    const grid = cap(this._gridText(model));
+    const self = model.supply > 0 ? this._t('self', Math.round(model.self * 100)) : '';
+    switch (metric) {
+      case 'solar':
+        return [this._fmt(sum('solar')), grid || self];
+      case 'grid': {
+        const net = model.imp - model.exp;
+        const word = Math.abs(net) < 10 ? 'grid_idle' : net > 0 ? 'grid_import' : 'grid_export';
+        return [this._fmt(net), this._t(word)];
+      }
+      case 'self_consumption':
+        return [model.supply > 0 ? Math.round(model.self * 100) + ' %' : '–', grid];
+      case 'battery': {
+        const power = sum('battery');
+        const soc = cfg.sources[this._first('battery')]?.soc_entity;
+        const word = Math.abs(power) < 10 ? '' : this._t(power > 0 ? 'discharging' : 'charging');
+        const level = formatState(this._hass!.states[soc ?? ''], this._sep);
+        return [this._fmt(power), word && level ? word + ' · ' + level : word || level];
+      }
+      default:
+        return [this._fmt(model.home), self || grid];
+    }
+  }
+
+  /** Metrics on the first row of the mini layout: the source types present, then home. */
+  private _miniCells(): Metric[] {
+    const cells: Metric[] = [];
+    if (this._first('solar') >= 0) cells.push('solar');
+    if (this._first('grid') >= 0) cells.push('grid');
+    if (this._first('battery') >= 0 && cells.length < 2) cells.push('battery');
+    cells.push('home');
+    return cells;
+  }
+
+  /** Mini and tile layouts: a handful of texts and bars, written only on change. */
+  private _paintSimple(model: Model): void {
+    const out: string[] = [];
+    if (this._mode === 'tile') out.push(...this._metric(this._cfg!.metric, model));
+    else {
+      for (const cell of this._miniCells()) out.push(...this._metric(cell, model));
+      const max = Math.max(model.home, 1);
+      for (const row of this._rows) {
+        const power = nz(rowPower(row, model));
+        out.push(this._fmt(power), `scaleX(${Math.min(1, power / max).toFixed(3)})`);
+      }
+    }
+    this._sx.forEach((el, i) => {
+      if (out[i] === this._sxv[i]) return;
+      this._sxv[i] = out[i];
+      if (el.tagName === 'I') el.style.transform = out[i];
+      else el.textContent = out[i];
+    });
+    if (this._m && this._cfg!.display_mode === 'ambient' && Date.now() - this._minT >= 60000) {
+      this._minT = Date.now();
+      this._minute(this._minT, true);
+    }
+  }
+
+  private _rowView(row: Row): { name: string; icon: string; color: string } {
+    const cfg = this._cfg!;
+    const states = this._hass?.states ?? {};
+    if (row.ci >= 0) {
+      const consumer = cfg.consumers[row.ci];
+      return {
+        name: this._name(consumer, ''),
+        icon: consumer.icon ?? states[consumer.entity ?? '']?.attributes.icon ?? 'mdi:flash',
+        color: consumer.color ?? PALETTE[row.ci % PALETTE.length],
+      };
+    }
+    if (row.kind === 'g') {
+      const group = cfg.groups[row.gi];
+      return {
+        name: group.name ?? group.id,
+        icon: group.icon ?? 'mdi:folder-outline',
+        color: group.color ?? PALETTE[(row.gi + 5) % PALETTE.length],
+      };
+    }
+    return row.kind === 'o'
+      ? {
+          name: this._t('others', row.members!.length),
+          icon: 'mdi:dots-horizontal-circle-outline',
+          color: MUTED,
+        }
+      : { name: this._t('untracked'), icon: 'mdi:help-circle-outline', color: MUTED };
+  }
+
   protected render(): TemplateResult | typeof nothing {
     const cfg = this._cfg;
     if (!cfg) return nothing;
-    const L = this._L;
-    const header =
-      cfg.title || cfg.show_status || cfg.chips.length || cfg.price_entity || cfg.time_machine;
+    const mode = this._mode;
+    const ambient = cfg.display_mode === 'ambient';
+    let body: unknown = nothing;
+    if (mode === 'tile') body = this._renderTile(cfg);
+    else if (mode === 'mini') body = this._renderMini();
+    else if (mode && this._L) body = this._renderFull(cfg, this._L);
+    return html`<ha-card
+      data-st=${cfg.style}
+      ?amb=${ambient}
+      ?lite=${this._lite}
+      ?fit=${this._place === 'grid' && mode === 'wide'}
+      @pointerdown=${this._swipeDown}
+      @pointerup=${this._swipeUp}
+      >${body}</ha-card
+    >`;
+  }
+
+  private _renderTile(cfg: Cfg): TemplateResult {
+    const node = this._metricNode(cfg.metric);
+    return html`<div
+      class="tile"
+      data-m=${cfg.metric}
+      role="button"
+      tabindex="0"
+      style="--c:${node.color}"
+      @click=${this._onMetric}
+      @keydown=${this._onMetric}
+    >
+      <ha-icon icon=${node.icon!}></ha-icon><span class="ml">${node.name}</span
+      ><b class="mv" data-x></b><span class="tc" data-x></span>
+    </div>`;
+  }
+
+  private _renderMini(): TemplateResult {
+    return html`<div class="mm" @click=${this._onMetric} @keydown=${this._onMetric}>
+        ${this._miniCells().map((cell) => {
+          const node = this._metricNode(cell);
+          return html`<div
+            class="mc"
+            data-m=${cell}
+            role="button"
+            tabindex="0"
+            style="--c:${node.color}"
+          >
+            <ha-icon icon=${node.icon!}></ha-icon><b class="mv" data-x></b
+            ><span class="ml" data-x></span>
+          </div>`;
+        })}
+      </div>
+      ${this._rows.map((row) => {
+        const view = this._rowView(row);
+        return html`<div class="mb" style="--c:${view.color}">
+          <span>${view.name}</span><b data-x></b><i data-x></i>
+        </div>`;
+      })}`;
+  }
+
+  private _renderFull(cfg: Cfg, L: Layout): TemplateResult {
+    const compact = this._mode === 'compact';
+    const sky = this._fx('sky');
+    const time = this._fx('time_machine');
+    const today = this._side || this._vert;
     const chip = (icon: string, label: string, cls: string) =>
       html`<span class="chip" title=${label}
-        ><ha-icon icon=${icon}></ha-icon>${label ? html`<span>${label}</span>` : nothing}<b
-          class=${cls}
-        ></b
+        ><ha-icon icon=${icon}></ha-icon>${label && !compact ? label : nothing}<b class=${cls}></b
       ></span>`;
-    return html`<ha-card>
-      ${
-        header
+    const tab = (key: string, on: boolean) =>
+      html`<button
+        class="tb tv"
+        ?on=${on}
+        aria-pressed=${on}
+        @click=${() => this._setToday(key === 'today')}
+      >
+        ${this._t(key)}
+      </button>`;
+    return html`${
+        this._header()
           ? html`<div class="hd">
               <div class="tt">
-                ${cfg.title ? html`<span class="ti">${cfg.title}</span>` : nothing}
-                ${cfg.show_status ? html`<span class="st" aria-live="off"></span>` : nothing}
+                ${
+                  cfg.title
+                    ? html`<span class="ti">${cfg.title}<span class="bd"></span></span>`
+                    : nothing
+                }
+                ${cfg.show_status ? html`<span class="st"></span>` : nothing}
               </div>
               <div class="ch">
-                ${cfg.chips.map((c) => chip(c.icon ?? 'mdi:lightning-bolt', c.name ?? '', 'cv'))}${
-                  cfg.price_entity
-                    ? [
-                        chip('mdi:cash-clock', this._t('cost'), 'cc'),
-                        chip('mdi:piggy-bank-outline', this._t('saved'), 'cs'),
-                      ]
+                ${
+                  compact
+                    ? nothing
+                    : cfg.chips.map((c) => chip(c.icon ?? 'mdi:lightning-bolt', c.name ?? '', 'cv'))
+                }
+                ${cfg.price_entity ? chip('mdi:cash-clock', this._t('cost'), 'cc') : nothing}
+                ${
+                  cfg.price_entity && !compact
+                    ? chip('mdi:piggy-bank-outline', this._t('saved'), 'cs')
                     : nothing
-                }${
-                  cfg.time_machine
+                }
+                ${this._vert ? [tab('now', !this._today), tab('today', this._today)] : nothing}
+                ${
+                  time
                     ? html`<button
-                        class="tb"
+                        class="tb th0"
                         title=${this._t('history')}
                         aria-label=${this._t('history')}
                         @click=${this._toggleTime}
@@ -919,12 +1562,24 @@ export class PowerWeaveCard extends LitElement {
                       </button>`
                     : nothing
                 }
+                ${
+                  compact
+                    ? html`<button
+                        class="tb"
+                        title=${this._t('expand')}
+                        aria-label=${this._t('expand')}
+                        @click=${this._expand}
+                      >
+                        <ha-icon icon="mdi:arrow-expand"></ha-icon>
+                      </button>`
+                    : nothing
+                }
               </div>
             </div>`
           : nothing
       }
       ${
-        cfg.sky && L
+        sky
           ? html`<svg
               class="sky"
               off
@@ -943,59 +1598,84 @@ export class PowerWeaveCard extends LitElement {
             </svg>`
           : nothing
       }
-      ${L ? this._renderStage(cfg, L) : nothing}
-      <div class="tm"></div>
-    </ha-card>`;
+      <div class="body ${this._side ? 'side' : ''}">
+        ${this._renderStage(cfg, L)}
+        ${
+          today
+            ? html`<div class="td">
+                <p class="th">${this._t('today')}</p>
+                ${['solar', 'imported', 'exported', 'self_short', 'cost_today'].map(
+                  (key) => html`<div class="dr">${this._t(key)}<b class="dv">–</b></div>`,
+                )}
+              </div>`
+            : nothing
+        }
+      </div>
+      <div class="tm"></div>`;
   }
 
   private _renderStage(cfg: Cfg, L: Layout): TemplateResult {
     const rows = this._rows;
-    const states = this._hass?.states ?? {};
-    const origin = cfg.origin_tracking;
+    const compact = this._mode === 'compact';
+    const flows = rows.reduce((count, row) => count + (row.head ? 0 : 1), 0);
+    const solar = this._first('solar');
+    const origin = cfg.origin_tracking && solar >= 0;
+    // Wide layout with up to 16 flows: each one is split across its width. Longer
+    // lists and the compact layout share one gradient along the flow.
+    const split = origin && !compact && flows <= 16;
+    const particles = cfg.particles && !this._lite && !(compact && cfg.performance_mode !== 'full');
+    // Long lists stay light: one element per flow, particles only on the sources.
+    const dense = !compact && rows.length > 16;
+    const dots = dense ? 1 : 2;
+    const grid = this._first('grid');
+    const rest = grid >= 0 ? this._sourceColor(grid) : MUTED;
     const place = (box: Box, color: string) =>
       `left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px;--c:${color}`;
-    const flow = (id: string, box: Box, color: string, type: string, stroke: string) =>
-      box.d
-        ? svg`<g class="f ${stroke === 'currentColor' ? '' : 'og'}" data-f=${id} data-t=${type} style="--c:${color}"><path class="b" d=${box.d} stroke=${stroke}></path><path class="p" d=${box.d}></path></g>`
+    const flow = (id: string, box: Box, color: string, type: string, cls: string) =>
+      !box.d
+        ? nothing
+        : dense && type === 'c'
+          ? svg`<path class="f b ${cls}" data-f=${id} d=${box.d} style="--c:${color}${cls ? `;stroke:url(#${cls.includes('sf') ? 'gf' : 'gr'})` : ''}"></path>`
+          : svg`<g class="f ${cls}" data-f=${id} data-t=${type} style="--c:${color}"><path class="b" d=${box.d} style=${cls && !split ? `stroke:url(#${cls.includes('sf') ? 'gf' : 'gr'})` : nothing}></path>${
+              cls && split ? svg`<path class="bs" d=${box.d}></path>` : nothing
+            }</g>`;
+    const particle = (id: string, box: Box, color: string, cls: string) =>
+      particles && box.a
+        ? Array.from(
+            { length: dots },
+            (_, k) =>
+              html`<i
+                class="pt ${cls} ${box.v ? 'vy' : ''} ${k ? 'd2' : ''}"
+                data-p=${id}
+                style="left:${box.a![0].toFixed(1)}px;top:${box.a![1].toFixed(1)}px;--dx:${(
+                  box.a![2] - box.a![0]
+                ).toFixed(1)}px;--dy:${(box.a![3] - box.a![1]).toFixed(1)}px;--c:${color}"
+              ></i>`,
+          )
         : nothing;
     const gradient = (id: string) =>
       svg`<linearGradient id=${id} gradientUnits="userSpaceOnUse" x1=${L.gx1} x2=${L.gx2} y1="0" y2="0">${cfg.sources.map(
         (_, k) =>
           svg`<stop style="stop-color:${this._sourceColor(k)}"></stop><stop style="stop-color:${this._sourceColor(k)}"></stop>`,
       )}</linearGradient>`;
-
-    const rowView = rows.map((row, i) => {
-      const consumer = row.ci >= 0 ? cfg.consumers[row.ci] : undefined;
-      const group = row.kind === 'g' ? cfg.groups[row.gi] : undefined;
-      let name: string;
-      let icon: string;
-      let color = MUTED;
-      if (consumer) {
-        name = this._name(consumer, '');
-        icon = consumer.icon ?? states[consumer.entity ?? '']?.attributes.icon ?? 'mdi:flash';
-        color = consumer.color ?? PALETTE[row.ci % PALETTE.length];
-      } else if (group) {
-        name = group.name ?? group.id;
-        icon = group.icon ?? 'mdi:folder-outline';
-        color = group.color ?? PALETTE[(row.gi + 5) % PALETTE.length];
-      } else if (row.kind === 'o') {
-        name = this._t('others', row.members!.length);
-        icon = 'mdi:dots-horizontal-circle-outline';
-      } else {
-        name = this._t('untracked');
-        icon = 'mdi:help-circle-outline';
-      }
-      const first = consumer
-        ? consumer.solar_first
-        : !!row.members?.length && row.members.every((m) => cfg.consumers[m].solar_first);
-      return { row, i, name, color, icon: row.head ? 'mdi:chevron-down' : icon, first };
+    const views = rows.map((row, i) => {
+      const first = row.ci >= 0 && cfg.consumers[row.ci].solar_first;
+      return {
+        row,
+        i,
+        ...this._rowView(row),
+        cls: origin ? (first ? 'og sf' : 'og') : '',
+      };
     });
+    const sparks = this._fx('sparklines') && !this._vert;
 
     return html`<div
-      class="stage ${L.compact ? 'cp' : ''} ${
-        !L.compact && rows.length > 16 ? 'dense' : ''
-      } ${cfg.particles ? '' : 'nop'} ${cfg.animation_fps > 0 ? 'stp' : ''}"
-      style="height:${L.h}px"
+      class="stage ${compact ? 'cm' : ''} ${this._vert ? 'cp' : ''} ${split ? 'sx' : ''} ${
+        dense ? 'dense' : ''
+      } ${sparks ? 'spk' : ''} ${particles ? '' : 'nop'}"
+      style="width:${L.w}px;height:${L.h}px;--so:${
+        solar >= 0 ? this._sourceColor(solar) : MUTED
+      };--gc:${rest}"
       @click=${this._onClick}
       @keydown=${this._onKey}
       @pointerdown=${this._onDown}
@@ -1007,19 +1687,9 @@ export class PowerWeaveCard extends LitElement {
       @focusout=${this._onOut}
     >
       <svg class="fl" width=${L.w} height=${L.h} aria-hidden="true">
-        ${origin ? svg`<defs>${gradient('gr')}${gradient('gf')}</defs>` : nothing}
-        ${cfg.sources.map((s, k) =>
-          flow('s' + k, L.src[k], this._sourceColor(k), s.type, 'currentColor'),
-        )}
-        ${rowView.map((view) =>
-          flow(
-            view.row.id,
-            L.rows[view.i],
-            view.color,
-            '',
-            origin ? `url(#${view.first ? 'gf' : 'gr'})` : 'currentColor',
-          ),
-        )}
+        ${origin && !split ? svg`<defs>${gradient('gr')}${gradient('gf')}</defs>` : nothing}
+        ${cfg.sources.map((s, k) => flow('s' + k, L.src[k], this._sourceColor(k), s.type, ''))}
+        ${views.map((view) => flow(view.row.id, L.rows[view.i], view.color, 'c', view.cls))}
         <circle class="rb" cx=${L.hx} cy=${L.hy} r=${L.r - 3}></circle>
         <g transform="rotate(-90 ${L.hx} ${L.hy})">
           ${cfg.sources.map(
@@ -1028,6 +1698,12 @@ export class PowerWeaveCard extends LitElement {
           )}
         </g>
       </svg>
+      ${cfg.sources.map((_, k) => particle('s' + k, L.src[k], this._sourceColor(k), ''))}
+      ${
+        dense
+          ? nothing
+          : views.map((view) => particle(view.row.id, L.rows[view.i], view.color, view.cls && 'og'))
+      }
       ${cfg.sources.map((s, k) => {
         const name = this._name(s.name ? s : {}, this._t(s.type));
         return html`<div
@@ -1038,12 +1714,10 @@ export class PowerWeaveCard extends LitElement {
           tabindex="0"
           style=${place(L.src[k], this._sourceColor(k))}
         >
-          <ha-icon icon=${s.icon ?? SOURCE_ICON[s.type]}></ha-icon>
-          <div class="tx">
-            <span class="nm">${name}</span><span class="v"></span>${
-              s.soc_entity || s.forecast_entity ? html`<span class="s2 e"></span>` : nothing
-            }
-          </div>
+          <ha-icon icon=${s.icon ?? SOURCE_ICON[s.type]}></ha-icon><span class="nm">${name}</span
+          ><span class="v"></span>${
+            s.soc_entity || s.forecast_entity ? html`<span class="s2"></span>` : nothing
+          }
         </div>`;
       })}
       <div
@@ -1058,49 +1732,73 @@ export class PowerWeaveCard extends LitElement {
         )}
       >
         <ha-icon icon=${cfg.home.icon ?? 'mdi:home'}></ha-icon><span class="v"></span
-        ><span class="s2 e"></span>
+        ><span class="s2"></span>
       </div>
-      ${rowView.map(
-        ({ row, i, name, color, icon }) =>
-          html`<div
-            class="n nc ${row.head ? 'head' : ''}"
-            data-n=${row.id}
-            data-i=${i}
-            data-l=${name}
-            role="button"
-            tabindex="0"
-            aria-expanded=${row.members ? String(row.head) : nothing}
-            style=${place(L.rows[i], color)}
-          >
-            ${
-              cfg.sparklines && !row.head && row.kind !== 'u'
-                ? html`<svg class="sp" viewBox="0 0 ${SPARK - 1} 20" preserveAspectRatio="none">
-                    <path></path>
-                  </svg>`
-                : nothing
-            }
-            <ha-icon icon=${icon}></ha-icon>
-            <div class="tx">
-              <span class="nm">${name}</span>${
-                row.head
-                  ? nothing
-                  : html`<span class="s2"><span class="o"></span><span class="e"></span></span>`
-              }
-            </div>
-            <span class="v"></span>
-          </div>`,
-      )}
+      ${views.map(({ row, i, name, color, icon }) => {
+        const consumer = row.ci >= 0 ? cfg.consumers[row.ci] : undefined;
+        return html`<div
+          class="n nc ${row.head ? 'head' : ''}"
+          data-n=${row.id}
+          data-i=${i}
+          data-l=${name}
+          ?data-k=${sparks && !row.head && row.kind !== 'u'}
+          role="button"
+          tabindex="0"
+          aria-expanded=${row.members && !compact ? String(row.head) : nothing}
+          style=${place(L.rows[i], color)}
+        >
+          <ha-icon icon=${row.head ? 'mdi:chevron-down' : icon}></ha-icon
+          ><span class="nm">${name}</span>${
+            row.head || dense || (compact && !this._vert) ? nothing : html`<span class="s2"></span>`
+          }<span class="v"></span>${
+            consumer?.control_entity && !compact
+              ? html`<button
+                  class="ct"
+                  data-c=${row.ci}
+                  title=${this._t('control')}
+                  aria-label=${this._t('control') + ': ' + name}
+                >
+                  <ha-icon icon="mdi:power"></ha-icon>
+                </button>`
+              : nothing
+          }
+        </div>`;
+      })}
     </div>`;
   }
 
   /** After a structural render: grabs the elements once and repaints every value. */
   protected updated(): void {
     const root = this.renderRoot;
-    const flows = new Map<string, SVGElement>();
-    root.querySelectorAll<SVGElement>('[data-f]').forEach((el) => flows.set(el.dataset.f!, el));
-    const old = new Map(this._items.map((it) => [it.id, it.cur]));
+    const all = <T extends Element>(selector: string) =>
+      Array.from(root.querySelectorAll<T>(selector));
+    this._card = root.querySelector('ha-card');
+    this._stage = root.querySelector('.stage');
     this._hl = null;
-    this._items = Array.from(root.querySelectorAll<HTMLElement>('[data-n]'), (el) => {
+    this._sx = all<HTMLElement>('[data-x]');
+    this._sxv = [];
+    this._mixKey = this._status = this._moneyTxt = '';
+    this._badge = '\0';
+    this._minT = 0;
+    this._sparkDirty = true;
+    if (this._mode === 'mini' || this._mode === 'tile') {
+      this._items = [];
+      if (this._m) this._paintSimple(this._m);
+      return;
+    }
+
+    const flows = new Map<string, SVGElement>();
+    for (const el of all<SVGElement>('[data-f]')) flows.set(el.dataset.f!, el);
+    const dots = new Map<string, HTMLElement[]>();
+    for (const el of all<HTMLElement>('[data-p]')) {
+      const list = dots.get(el.dataset.p!);
+      if (list) list.push(el);
+      else dots.set(el.dataset.p!, [el]);
+      el.removeAttribute('on');
+    }
+    const old = new Map(this._items.map((it) => [it.id, it.cur]));
+    const dense = !!this._stage?.classList.contains('dense');
+    this._items = all<HTMLElement>('[data-n]').map((el) => {
       const id = el.dataset.n!;
       const kind = id === 'h' ? 1 : id[0] === 's' ? 0 : 2;
       const cur = old.get(id) ?? 0;
@@ -1113,45 +1811,43 @@ export class PowerWeaveCard extends LitElement {
         name: el.dataset.l ?? '',
         el,
         v: el.querySelector('.v')!,
-        e: el.querySelector('.e'),
-        o: el.querySelector('.o'),
+        s: el.querySelector('.s2') ?? (dense && kind === 2 ? el.querySelector('.nm') : null),
+        sa: dense && kind === 2,
         f: flows.get(id) ?? null,
-        sp: el.querySelector('.sp path'),
+        p: dots.get(id) ?? [],
+        sp: el.hasAttribute('data-k'),
+        c: el.querySelector('.ct'),
         cur,
         from: cur,
         to: cur,
         na: false,
+        fresh: !old.has(id),
         txt: '',
         aria: '',
         w: -1,
         lv: -1,
         bits: -1,
-        pct: null,
-        ref: null,
+        sub: null,
+        cref: null,
       };
     });
-    this._stage = root.querySelector('.stage');
     this._stage?.removeAttribute('hl');
     this._stage?.toggleAttribute('paused', !this._active);
-    this._stops = Array.from(root.querySelectorAll('linearGradient'), (g) =>
-      Array.from(g.children),
-    );
-    this._ring = Array.from(root.querySelectorAll<SVGElement>('.rg'));
+    this._stops = all('linearGradient').map((gradient) => Array.from(gradient.children));
+    this._ring = all<SVGElement>('.rg');
     this._stEl = root.querySelector('.st');
-    this._chips = Array.from(root.querySelectorAll('.cv'), (el) => ({ el, ref: null }));
+    this._bdEl = root.querySelector('.bd');
+    this._chips = all('.cv').map((el) => ({ el, ref: null }));
     this._costEl = root.querySelector('.cc');
     this._savedEl = root.querySelector('.cs');
     this._skyEl = root.querySelector('.sky');
-    this._mixKey = this._status = this._moneyTxt = '';
-    this._skyT = 0;
-    this._sparkDirty = true;
+    this._dv = all('.dv');
+    if (!this._vert && this._today) this._today = false;
+    this._card?.toggleAttribute('today', this._today);
+    this._paintTotals();
     if (!this._m || !this._L) return;
     this._target(this._m, false);
-    const cfg = this._cfg!;
-    if (cfg.sparklines && !this._spFilled && this._hass?.callWS && !this._L.compact) {
-      this._spFilled = true;
-      this._loadDay().then((day) => this._fillSparks(day), noHistory);
-    }
+    this._wantSparks();
   }
 }
 

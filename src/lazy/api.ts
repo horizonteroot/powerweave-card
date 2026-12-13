@@ -27,3 +27,42 @@ export interface TimeMachine {
   pause(): void;
   destroy(): void;
 }
+
+/** Totals of the day, from the 5-minute history. Energies in kWh. */
+export interface Totals {
+  solar: number;
+  imp: number;
+  exp: number;
+  home: number;
+  /** Energy covered by solar and battery. */
+  self: number;
+  cost: number;
+  saved: number;
+}
+
+/** What the card hands to the focus view of one consumer. */
+export interface FocusApi {
+  title: string;
+  icon: string;
+  color: string;
+  /** Row the view grows from. */
+  from: DOMRect;
+  lite: boolean;
+  /** Current power, already formatted. */
+  power(): string;
+  /** Today's energy and solar share, already formatted ('' when unknown). */
+  energy: string;
+  solar: string;
+  /** Today's power, one value per 5-minute slot. */
+  series: ArrayLike<number>;
+  /** Present when the consumer has a control entity. */
+  control?: { on(): boolean; toggle(): void };
+  moreInfo(): void;
+  t(key: string): string;
+  closed(): void;
+}
+
+export interface Overlay {
+  update(): void;
+  close(): void;
+}

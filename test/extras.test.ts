@@ -5,7 +5,7 @@ import { line, stripes } from '../src/lazy/timemachine';
 import { localize } from '../src/localize';
 import { costRate, dayKey, price, step, type Money } from '../src/money';
 import { sunAt } from '../src/sky';
-import { SPARK, sparkPath } from '../src/spark';
+import { SPARK, sparkClip } from '../src/spark';
 import en from '../src/translations/en.json';
 import es from '../src/translations/es.json';
 import editorEn from '../src/translations/editor/en.json';
@@ -91,16 +91,17 @@ describe('sky', () => {
 });
 
 describe('sparkline', () => {
-  it('draws an area scaled to the largest value', () => {
-    const d = sparkPath((i) => (i === 10 ? 200 : 100));
-    expect(d.startsWith('M0 20L0 11')).toBe(true);
-    expect(d).toContain('L10 2');
-    expect(d.endsWith(`L${SPARK - 1} 20Z`)).toBe(true);
+  it('clips an area scaled to the largest value, in at most 62 points', () => {
+    const clip = sparkClip((i) => (i === 10 ? 200 : 100));
+    expect(clip.startsWith('polygon(0% 100%,0% 55%')).toBe(true);
+    expect(clip).toContain(',16.9% 10%');
+    expect(clip.endsWith(',100% 100%)')).toBe(true);
+    expect(clip.split(',')).toHaveLength(SPARK + 2);
   });
 
-  it('is empty without data and treats gaps as zero', () => {
-    expect(sparkPath(() => NaN)).toBe('');
-    expect(sparkPath((i) => (i < 5 ? NaN : 50))).toContain('L4 20L5 2');
+  it('clips everything away without data and treats gaps as zero', () => {
+    expect(sparkClip(() => NaN)).toBe('inset(100%)');
+    expect(sparkClip((i) => (i < 5 ? NaN : 50))).toContain(',6.8% 100%,8.5% 10%');
   });
 });
 

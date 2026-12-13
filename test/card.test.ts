@@ -48,7 +48,7 @@ describe('rendering', () => {
     expect(root.querySelector('[data-n="h"]').getAttribute('aria-label')).toBe('Home: 3.1 kW');
     expect(root.querySelector('[data-n="s2"]').getAttribute('role')).toBe('button');
     expect(texts(card, '.st')).toEqual(['Self-sufficiency 100 % · exporting 900 W']);
-    expect(texts(card, '.nc .o')[0]).toBe('100 % solar');
+    expect(texts(card, '.nc .s2')[0]).toBe('100 % solar');
   });
 
   it('shows unavailable entities without breaking the drawing', async () => {
@@ -64,15 +64,6 @@ describe('rendering', () => {
     expect(root.querySelector('[data-n="s1"]').hasAttribute('na')).toBe(true);
     expect(root.querySelector('[data-n="c0"]').hasAttribute('na')).toBe(false);
     expect(texts(card, '.nh .v')).toEqual(['3.1 kW']);
-  });
-
-  it('switches to the compact layout on narrow cards', async () => {
-    const card = await mount(example(8), hassOf(exampleStates(8)), 360);
-    expect(card.shadowRoot.querySelector('.stage').classList.contains('cp')).toBe(true);
-    const wide = await mount(example(8), hassOf(exampleStates(8)), 700);
-    expect(wide.shadowRoot.querySelector('.stage').classList.contains('cp')).toBe(false);
-    const forced = await mount(example(8, { layout: 'compact' }), hassOf(exampleStates(8)), 700);
-    expect(forced.shadowRoot.querySelector('.stage').classList.contains('cp')).toBe(true);
   });
 
   it('translates the interface', async () => {
@@ -95,10 +86,11 @@ describe('rendering', () => {
       hassOf(exampleStates(2)),
     );
     const root = card.shadowRoot;
-    for (const selector of ['.sky', '.sp', '.tb', 'linearGradient', '.hd'])
+    for (const selector of ['.sky', '.tb', 'linearGradient', '.bs', '.pt', '.hd'])
       expect(root.querySelector(selector), selector).toBeNull();
     expect(root.querySelector('.stage').classList.contains('nop')).toBe(true);
-    expect(texts(card, '.nc .o')).toEqual(['', '', '']);
+    expect(root.querySelector('.stage').classList.contains('spk')).toBe(false);
+    expect(texts(card, '.nc .s2')).toEqual(['', '', '']);
   });
 });
 

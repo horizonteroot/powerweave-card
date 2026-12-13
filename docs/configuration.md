@@ -10,15 +10,22 @@ Every option can be set from the visual editor; this page is the YAML reference.
 - ["Others" and "Untracked"](#others-and-untracked)
 - [Sorting](#sorting)
 - [Units](#units)
+- [Layouts](#layouts)
 - [Origin tracking](#origin-tracking)
 - [Sky, sun and forecast](#sky-sun-and-forecast)
 - [Live money](#live-money)
 - [Time machine](#time-machine)
 - [Sparklines](#sparklines)
+- [Controls](#controls)
+- [Focus view](#focus-view)
+- [Moments](#moments)
+- [Ambient display](#ambient-display)
+- [Styles](#styles)
+- [Performance mode](#performance-mode)
 - [Header chips](#header-chips)
 - [Actions](#actions)
 - [Colours and themes](#colours-and-themes)
-- [Layout and accessibility](#layout-and-accessibility)
+- [Accessibility](#accessibility)
 
 ## Sources
 
@@ -31,6 +38,7 @@ or `generator`. Use one entry per solar string to see them separately.
 | `entity`                            | all        | Power sensor in W, kW or MW.                                                                |
 | `invert`                            | all        | Flip the sign of `entity`.                                                                  |
 | `import_entity`, `export_entity`    | grid       | Use these instead of `entity` when import and export are separate, always-positive sensors. |
+| `outage_entity`                     | grid       | Binary sensor that is on during a grid outage. See [Moments](#moments).                     |
 | `discharge_entity`, `charge_entity` | battery    | The same for a battery with separate sensors.                                               |
 | `soc_entity`                        | battery    | State of charge, shown under the power.                                                     |
 | `forecast_entity`                   | solar      | Expected power now. See [forecast](#sky-sun-and-forecast).                                  |
@@ -84,6 +92,9 @@ battery.
 | `name`, `icon`, `color`     | Appearance. The name defaults to the entity's friendly name.          |
 | `group`                     | `id` of the [group](#groups) the consumer belongs to.                 |
 | `secondary_entity`          | Any entity shown under the name: a temperature, a state of charge…    |
+| `control_entity`            | A switch, input boolean or button. See [Controls](#controls).         |
+| `control_confirm`           | Ask before switching.                                                 |
+| `threshold`                 | Power (W) above which this consumer pulses. See [Moments](#moments).  |
 | `solar_first`               | With `origin_model: priority`, this consumer takes solar power first. |
 | `invert`                    | Flip the sign of the sensor.                                          |
 | `tap_action`, `hold_action` | See [Actions](#actions).                                              |
@@ -124,14 +135,46 @@ Sensors in W, kW and MW are understood from their `unit_of_measurement`. Values 
 in W below `kilo_threshold` and in kW from there on, with `watt_decimals` and
 `kilo_decimals` decimals and the decimal separator of your Home Assistant profile.
 
+## Layouts
+
+`layout` is `auto`, `wide`, `compact`, `mini` or `tile`; the
+[README](../README.md#layouts) shows each one with its recommended size.
+
+- `auto` chooses from the card's own size: `wide` from 640 px, `compact` from 360 px,
+  `mini` under that. Where the dashboard fixes the height (sections views), a card up to
+  three rows high is `mini` and one up to two rows high is `tile`. A limit must be
+  crossed by 16 px before the layout changes.
+- `wide` adds a column with the totals of the day when the card is in a panel view and
+  at least 900 px wide. The totals are added up from the recorder's 5-minute statistics.
+- `compact` shows at most the five largest consumers, then "Others" and "Untracked".
+  Groups are folded, and tapping "Others" or the expand button opens the wide view in a
+  dialog. In a sections view it fits the height it is given, dropping rows if needed.
+- `compact` turns vertical when the card is narrower than `compact_width` (440 px) and
+  its height is free, as on a phone. `orientation: horizontal` or `vertical` forces it.
+  The vertical form has two views, **Now** and **Today**; swipe or use the tabs.
+- `mini` shows up to three figures (solar, grid and home; the battery takes the place of
+  a missing one) and the three largest consumers as bars.
+- `tile` shows the `metric` you choose with a line of context: the grid direction for
+  `solar` and `self_consumption`, "Importing", "Exporting" or "Idle" for `grid`,
+  "Charging" or "Discharging" and the state of charge for `battery`, and the
+  self-sufficiency for `home`. Tapping it opens more-info of the entity behind it.
+
+Sky, sparklines and the time machine follow the layout: on in `wide`, off elsewhere.
+Setting one of them to `true` by hand shows it in `compact` as well; `false` hides it
+everywhere. `mini` and `tile` never show them.
+
 ## Origin tracking
 
 With `origin_tracking: true` (the default) the card works out, on every update, which
 sources are feeding the house and in what proportion:
 
-- The flow of each consumer is painted in the colours of those sources, in hard-edged
-  segments whose lengths are the shares.
-- Each consumer shows its solar share, for example "72 % solar".
+- In the wide layout with up to 16 flows, each consumer flow is split across its width
+  into two parallel bands: the solar part in the solar colour and the rest in the grid
+  colour, each as thick as its share.
+- With more than 16 flows, and in the compact layout, the bands would be too thin to
+  read, so the flow is painted along its length instead, in the colours of the sources
+  and in segments whose lengths are the shares.
+- Each consumer shows its solar share, for example "72 % solar" (wide layout).
 - The header shows the self-sufficiency of the moment.
 
 Two models are available with `origin_model`:
@@ -169,6 +212,9 @@ Two chips appear in the header:
 - **Saved today** — the value, at the import price, of the energy covered by solar and
   battery since midnight.
 
+The compact layout keeps only the cost chip. The "Today" column and view add the cost
+of the day so far.
+
 The saving is added up in the browser and kept in its local storage. On a new device,
 after midnight or after the dashboard has been closed for more than ten minutes, it is
 recalculated from the recorder's history. Amounts use the currency of your Home
@@ -196,9 +242,88 @@ the secondary values keep showing the present.
 
 ## Sparklines
 
-`sparklines: true` draws the last hour of each consumer behind its row, one point per
-minute. It is filled from the same history as the time machine when the card loads and
-then updated once a minute. Sparklines are not shown in the compact layout.
+`sparklines` draws the last hour of each consumer behind its row, one point per minute
+(60 points at most). The history is requested the first time the card is visible in the
+wide layout, never on load, and shares the request of the time machine; after that the
+card fills it from live values and redraws it once a minute.
+
+## Controls
+
+`control_entity` on a consumer adds a round button to its row in the wide layout and to
+its [focus view](#focus-view). It toggles a `switch` or `input_boolean` and presses a
+`button` or `input_button`. With `control_confirm: true` the card asks first.
+
+```yaml
+consumers:
+  - entity: sensor.water_heater_power
+    control_entity: switch.water_heater
+    control_confirm: true
+```
+
+## Focus view
+
+The focus view shows one consumer in detail: its power now, the energy it has used
+today, how much of that was solar, its day as a chart, its control and a button for
+more-info. It grows out of the row and closes with a tap outside or Escape.
+
+Open it by setting `focus: true` on the card, which makes it the tap action of every
+consumer that has none of its own, or per consumer:
+
+```yaml
+consumers:
+  - entity: sensor.ev_charger_power
+    tap_action:
+      action: focus
+```
+
+Its code loads the first time it opens.
+
+## Moments
+
+`moments: true` (the default) adds three small things:
+
+- **Pulse.** A consumer sends out one expanding ring when its power rises above
+  `pulse_threshold` (1000 W), or above its own `threshold`.
+- **Badge.** The title carries "100 % solar" while the house runs without the grid, and
+  "Exporting" while it also sends power out.
+- **Confetti.** At sunset, once, if the home took nothing from the grid all day (less
+  than 0.5 % of its consumption). `confetti: false` turns it off. It needs the card to
+  be on screen at sunset.
+
+A **grid outage** is always shown, with or without moments: the grid node turns grey,
+its flow becomes a broken line and the title says "Grid outage". It is detected from
+`outage_entity` on the grid source, or from the grid power becoming unavailable.
+
+Pulse and confetti are off in lite performance and when the device asks for reduced
+motion.
+
+## Ambient display
+
+`display_mode: ambient` is meant for a tablet on the wall: larger figures, no borders
+or backgrounds, the whole card dimmed between sunset and sunrise (from `sun_entity`),
+and shifted by one or two pixels every two minutes to protect the screen.
+
+## Styles
+
+`style` changes the look without changing what is shown, and always follows the light
+or dark theme of Home Assistant:
+
+- `aurora` — the default: filled source cards and coloured flows.
+- `minimal` — no backgrounds and quieter flows.
+- `blueprint` — a fine grid, outlined nodes and square line ends.
+
+## Performance mode
+
+`performance_mode` is `auto`, `full` or `lite`. Lite has no particles, no animated
+figures and no moments, and its transitions last 150 ms at most. `auto` chooses lite
+when any of these is true:
+
+- the device asks for reduced motion or for data saving;
+- it has four processor cores or fewer, or 2 GB of memory or less;
+- more than three long tasks (over 50 ms) happen during the first minute.
+
+`full` keeps every effect whatever the device, and is also what enables particles in
+the compact layout.
 
 ## Header chips
 
@@ -217,7 +342,10 @@ Every source, the home node and every consumer accept `tap_action` and `hold_act
 with the standard Home Assistant actions (`more-info`, `toggle`, `navigate`, `url`,
 `perform-action`, `assist`, `none`). The default for both is `more-info`.
 
-Group rows and "Others" unfold on tap.
+Consumers also accept `action: focus`, which opens the [focus view](#focus-view).
+
+Group rows and "Others" unfold on tap. In the compact layout "Others" opens the wide
+view instead.
 
 ## Colours and themes
 
@@ -234,13 +362,14 @@ consumers:
     color: var(--accent-color)
 ```
 
-## Layout and accessibility
+## Accessibility
 
-- Below `compact_width` the card switches to a vertical layout: sources on top, the
-  home node, and consumers as a list with a bar each. `layout` forces one or the other.
-- The card reports its size to masonry dashboards and works in sections dashboards.
-- With more than 16 rows the list becomes denser and hides the second line of each row.
 - Every node can be reached with Tab and the arrow keys and activated with Enter or
   Space. Hovering or focusing a node highlights its flow.
-- When the device asks for reduced motion, particles are not drawn; widths and numbers
-  still update.
+- Rows in the vertical layout are at least 44 px high.
+- The card reports its size to masonry dashboards and its preferred grid size to
+  sections dashboards.
+- With more than 16 rows the list becomes denser, its flows lose their particles and
+  the sparklines stay behind the rows.
+- When the device asks for reduced motion nothing moves; widths and numbers still
+  update.

@@ -37,6 +37,27 @@ const field = (name: string, selector: Obj, required = false): Field => ({
   selector,
   required,
 });
+const CONTROL = {
+  entity: { filter: { domain: ['switch', 'input_boolean', 'button', 'input_button'] } },
+};
+/** Effects that follow the layout until the user sets them by hand. */
+const AUTO = ['sky', 'sparklines', 'time_machine'];
+/** Layout thumbnails: [value, recommended size, drawing on a 48 x 30 grid]. */
+const THUMBS: [string, string, string][] = [
+  ['auto', '', 'M4 5h14v20H4zM22 5h10v9H22zM22 16h10v9H22zM36 5h8v4h-8zM36 11h8v4h-8z'],
+  [
+    'wide',
+    '≥ 640 px',
+    'M3 9h10v4H3zM3 17h10v4H3zM20 15a4 4 0 1 0 8 0a4 4 0 1 0-8 0M34 4h11v3H34zM34 10h11v3H34zM34 16h11v3H34zM34 22h11v3H34z',
+  ],
+  [
+    'compact',
+    '12 × 6',
+    'M9 8h8v4H9zM9 18h8v4H9zM20 15a4 4 0 1 0 8 0a4 4 0 1 0-8 0M31 6h8v3h-8zM31 13h8v3h-8zM31 20h8v3h-8z',
+  ],
+  ['mini', '12 × 3', 'M6 9h9v5H6zM19 9h9v5h-9zM32 9h9v5h-9zM6 18h36v1.5H6zM6 22h24v1.5H6z'],
+  ['tile', '4 × 2', 'M14 9h20v12H14zM18 13h6v4h-6z'],
+];
 const LOOK = [field('name', TEXT), field('icon', { icon: {} }), field('color', TEXT)];
 const ACTIONS = [field('tap_action', ACTION), field('hold_action', ACTION)];
 
@@ -64,7 +85,6 @@ export function define(lit: LitDeps, defaults: Options): void {
       .it {
         display: flex;
         align-items: center;
-        gap: 2px;
         margin-top: 6px;
         border-radius: 8px;
         background: var(--secondary-background-color);
@@ -114,6 +134,36 @@ export function define(lit: LitDeps, defaults: Options): void {
       h4 {
         margin: 12px 0 0;
       }
+      .lay {
+        display: flex;
+        flex-wrap: wrap;
+        margin: 4px -3px 2px;
+      }
+      .lay button {
+        flex: 1;
+        min-width: 84px;
+        margin: 0 3px 6px;
+        padding: 6px 4px;
+        border: 1px solid var(--divider-color);
+        border-radius: 8px;
+        font-size: 12px;
+      }
+      .lay button[on] {
+        border-color: var(--primary-color);
+        color: var(--primary-color);
+      }
+      .lay svg {
+        display: block;
+        width: 60px;
+        height: 38px;
+        margin: 0 auto 2px;
+        fill: currentColor;
+        opacity: 0.7;
+      }
+      .lay small {
+        display: block;
+        color: var(--secondary-text-color);
+      }
       p {
         margin: 6px 0;
         color: var(--secondary-text-color);
@@ -160,7 +210,7 @@ export function define(lit: LitDeps, defaults: Options): void {
       const clean: Obj = {};
       for (const [key, value] of Object.entries(config)) {
         const empty = value === '' || value == null || (Array.isArray(value) && !value.length);
-        if (!empty && (defaults as Obj)[key] !== value) clean[key] = value;
+        if (!empty && ((defaults as Obj)[key] !== value || AUTO.includes(key))) clean[key] = value;
       }
       this._config = clean as CardConfig;
       this.dispatchEvent(
@@ -194,7 +244,11 @@ export function define(lit: LitDeps, defaults: Options): void {
         fields[0].required = true;
         fields.push(field('entity', POWER));
         if (item.type === 'grid')
-          fields.push(field('import_entity', POWER), field('export_entity', POWER));
+          fields.push(
+            field('import_entity', POWER),
+            field('export_entity', POWER),
+            field('outage_entity', { entity: { filter: { domain: 'binary_sensor' } } }),
+          );
         if (item.type === 'battery')
           fields.push(
             field('discharge_entity', POWER),
@@ -211,6 +265,9 @@ export function define(lit: LitDeps, defaults: Options): void {
           ...LOOK,
           field('group', { select: { mode: 'dropdown', custom_value: true, options: groups } }),
           field('secondary_entity', ANY),
+          field('control_entity', CONTROL),
+          field('control_confirm', BOOL),
+          field('threshold', number(0, 100000)),
           field('solar_first', BOOL),
           field('invert', BOOL),
           ...ACTIONS,
@@ -341,8 +398,16 @@ export function define(lit: LitDeps, defaults: Options): void {
         html`<ha-expansion-panel outlined .expanded=${expanded} .header=${this._t('sec.' + name)}>
           ${body}
         </ha-expansion-panel>`;
+      // An effect that follows the layout stays that way until its switch is touched.
       const options = (schema: Field[]) =>
-        this._form(data, schema, (value) => this._fire(value as CardConfig));
+        this._form(data, schema, (value) => {
+          const next: Obj = { ...value };
+          for (const key of AUTO)
+            if (!(key in config) && next[key] === (data as Obj)[key]) delete next[key];
+          this._fire(next as CardConfig);
+        });
+      const chosen: string = config.layout ?? 'auto';
+      const current = chosen === 'extended' ? 'wide' : chosen;
       return html`
         ${panel('sources', this._list('sources', { type: 'solar' }), true)}
         ${panel(
@@ -354,11 +419,29 @@ export function define(lit: LitDeps, defaults: Options): void {
         ${panel('consumers', this._list('consumers', {}), true)}
         ${panel('groups', this._list('groups', { id: 'group' + (this._items('groups').length + 1) }))}
         ${panel(
-          'display',
-          html`${options([
-              field('title', TEXT),
-              this._select('layout', ['auto', 'wide', 'compact']),
+          'layout',
+          html`<p>${this._t('layout.help')}</p>
+            <div class="lay" role="radiogroup" aria-label=${this._t('sec.layout')}>
+              ${THUMBS.map(
+                ([value, size, d]) =>
+                  html`<button
+                    role="radio"
+                    aria-checked=${current === value}
+                    ?on=${current === value}
+                    title=${this._t('layout.' + value)}
+                    @click=${() => this._fire({ ...config, layout: value as CardConfig['layout'] })}
+                  >
+                    <svg viewBox="0 0 48 30" aria-hidden="true"><path d=${d}></path></svg>
+                    ${this._t(value)}<small>${size || this._t('layout.any')}</small>
+                  </button>`,
+              )}
+            </div>
+            <p>${this._t('layout.' + current)}</p>
+            ${options([
+              this._select('metric', ['home', 'solar', 'grid', 'self_consumption', 'battery']),
+              this._select('orientation', ['auto', 'horizontal', 'vertical']),
               field('compact_width', number(200, 1200)),
+              field('title', TEXT),
               field('show_status', BOOL),
               field('max_visible', number(1, 200)),
               field('min_power', number(0, 100000)),
@@ -370,35 +453,57 @@ export function define(lit: LitDeps, defaults: Options): void {
               field('kilo_threshold', number(0, 1000000)),
               field('watt_decimals', number(0, 3)),
               field('kilo_decimals', number(0, 3)),
-              field('flow_min_width', number(0.5, 20, 0.5)),
-              field('flow_max_width', number(1, 40, 0.5)),
-            ])}
-            <h4>${this._t('sec.chips')}</h4>
-            ${this._list('chips', {})}`,
+            ])}`,
         )}
         ${panel(
-          'effects',
+          'origin',
           options([
             field('origin_tracking', BOOL),
             this._select('origin_model', ['proportional', 'priority']),
+          ]),
+        )}
+        ${panel(
+          'sky',
+          options([
             field('sky', BOOL),
             field('sun_entity', { entity: { filter: { domain: 'sun' } } }),
-            field('sparklines', BOOL),
-            field('time_machine', BOOL),
-            field('price_entity', ANY),
-            field('export_price_entity', ANY),
-            field('particles', BOOL),
-            field('particle_duration_min', number(0.1, 10, 0.1)),
-            field('particle_duration_max', number(0.1, 30, 0.1)),
-            field('particle_reference_power', number(100, 100000, 100)),
+          ]),
+        )}
+        ${panel(
+          'money',
+          html`${options([field('price_entity', ANY), field('export_price_entity', ANY)])}
+            <h4>${this._t('sec.chips')}</h4>
+            ${this._list('chips', {})}`,
+        )}
+        ${panel('time', options([field('time_machine', BOOL), field('sparklines', BOOL)]))}
+        ${panel('focus', options([field('focus', BOOL)]))}
+        ${panel(
+          'moments',
+          options([
+            field('moments', BOOL),
+            field('pulse_threshold', number(0, 100000, 50)),
+            field('confetti', BOOL),
+          ]),
+        )}
+        ${panel('ambient', options([this._select('display_mode', ['normal', 'ambient'])]))}
+        ${panel(
+          'style',
+          options([
+            this._select('style', ['aurora', 'minimal', 'blueprint']),
+            field('flow_min_width', number(0.5, 20, 0.5)),
+            field('flow_max_width', number(1, 40, 0.5)),
           ]),
         )}
         ${panel(
           'performance',
           options([
+            this._select('performance_mode', ['auto', 'full', 'lite']),
+            field('particles', BOOL),
+            field('particle_duration_min', number(0.1, 10, 0.1)),
+            field('particle_duration_max', number(0.1, 30, 0.1)),
+            field('particle_reference_power', number(100, 100000, 100)),
             field('update_interval', number(0, 10000, 50)),
             field('smoothing', number(0, 2000, 50)),
-            field('animation_fps', number(0, 60)),
           ]),
         )}
         ${panel(

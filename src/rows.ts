@@ -57,7 +57,11 @@ export class RowBuilder {
     return sorter.order;
   }
 
-  build(model: Model, open: Record<string, boolean | undefined>, now: number): Row[] {
+  /**
+   * `limit` > 0 builds the short list of the compact layouts: at most that many rows,
+   * groups always folded and "Others" never opened in place.
+   */
+  build(model: Model, open: Record<string, boolean | undefined>, now: number, limit = 0): Row[] {
     const cfg = this.cfg;
     const cons = model.cons;
     const members: number[][] = cfg.groups.map(() => []);
@@ -83,6 +87,7 @@ export class RowBuilder {
       head: false,
     });
 
+    const max = limit || cfg.max_visible;
     const rows: Row[] = [];
     const others: number[] = [];
     const shown = new Set<number>();
@@ -90,7 +95,11 @@ export class RowBuilder {
     for (const id of this.sorted(this.top, ids, power, now)) {
       const i = index(id);
       if (id[0] === 'g') {
-        const isOpen = open[id] ?? !cfg.groups[i].collapsed;
+        if (limit && count >= max) {
+          others.push(...members[i]);
+          continue;
+        }
+        const isOpen = !limit && (open[id] ?? !cfg.groups[i].collapsed);
         rows.push({
           id,
           kind: 'g',
@@ -110,8 +119,8 @@ export class RowBuilder {
         }
         continue;
       }
-      const limit = cfg.min_power * (this.shown.has(i) ? 0.85 : 1);
-      if (count < cfg.max_visible && nz(cons[i]) >= limit) {
+      const floor = cfg.min_power * (this.shown.has(i) ? 0.85 : 1);
+      if (count < max && nz(cons[i]) >= floor) {
         rows.push(consumer(i, false));
         shown.add(i);
         count++;
@@ -124,7 +133,7 @@ export class RowBuilder {
     if (others.length === 1) {
       rows.push(consumer(others[0], false));
     } else if (others.length) {
-      const isOpen = !!open.o;
+      const isOpen = !limit && !!open.o;
       rows.push({
         id: 'o',
         kind: 'o',
@@ -137,8 +146,8 @@ export class RowBuilder {
       if (isOpen) for (const i of others) rows.push(consumer(i, true));
     }
 
-    const limit = cfg.untracked_min_power * (this.untracked ? 0.5 : 1);
-    this.untracked = cfg.show_untracked && model.untracked >= limit && model.untracked > 0;
+    const threshold = cfg.untracked_min_power * (this.untracked ? 0.5 : 1);
+    this.untracked = cfg.show_untracked && model.untracked >= threshold && model.untracked > 0;
     if (this.untracked)
       rows.push({ id: 'u', kind: 'u', ci: -1, gi: -1, members: null, child: false, head: false });
     return rows;

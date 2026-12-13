@@ -2,7 +2,16 @@ import type { CardConfig, Cfg, Options } from './types';
 
 export const DEFAULTS: Options = {
   layout: 'auto',
-  compact_width: 420,
+  orientation: 'auto',
+  compact_width: 440,
+  metric: 'home',
+  performance_mode: 'auto',
+  display_mode: 'normal',
+  style: 'aurora',
+  focus: false,
+  moments: true,
+  confetti: true,
+  pulse_threshold: 1000,
   show_status: true,
   max_visible: 8,
   min_power: 0,
@@ -17,8 +26,8 @@ export const DEFAULTS: Options = {
   flow_min_width: 1.5,
   flow_max_width: 14,
   particles: true,
-  particle_duration_min: 0.4,
-  particle_duration_max: 3,
+  particle_duration_min: 1.2,
+  particle_duration_max: 6,
   particle_reference_power: 5000,
   origin_tracking: true,
   origin_model: 'proportional',
@@ -28,7 +37,6 @@ export const DEFAULTS: Options = {
   time_machine: true,
   update_interval: 500,
   smoothing: 300,
-  animation_fps: 0,
 };
 
 const TYPES = ['solar', 'grid', 'battery', 'generator'];
@@ -51,6 +59,12 @@ export function normalize(raw: CardConfig): Cfg {
   const cfg = { ...DEFAULTS } as Cfg;
   const target = cfg as unknown as Record<string, unknown>;
   for (const [key, value] of Object.entries(raw)) if (value != null) target[key] = value;
+
+  // "extended" is accepted as another name for the wide layout.
+  if ((cfg.layout as string) === 'extended') cfg.layout = 'wide';
+  cfg.auto = {};
+  for (const effect of ['sky', 'sparklines', 'time_machine'])
+    cfg.auto[effect] = (raw as unknown as Record<string, unknown>)[effect] == null;
 
   cfg.sources = list(raw.sources, 'sources');
   cfg.consumers = list(raw.consumers, 'consumers');
@@ -77,11 +91,13 @@ export function normalize(raw: CardConfig): Cfg {
     ])
       add(power, id);
     add(other, s.soc_entity);
+    add(other, s.outage_entity);
   }
   add(power, cfg.home.entity);
   for (const c of cfg.consumers) {
     add(power, c.entity);
     add(other, c.secondary_entity);
+    add(other, c.control_entity);
   }
   for (const chip of cfg.chips) add(other, chip.entity);
   add(other, cfg.price_entity);

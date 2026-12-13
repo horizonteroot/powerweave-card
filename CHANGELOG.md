@@ -6,6 +6,74 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
+### Added
+
+- Four layouts, chosen with `layout`: `wide`, `compact`, `mini` and `tile`. With `auto`
+  the card picks one from its own width and height, with 16 px of hysteresis.
+- Wide layout in a panel view: a side column with the day's solar, imported and exported
+  energy, self-consumption and cost.
+- Compact layout for tablet tiles (12 columns × 6 rows): the top five consumers, "Others"
+  and "Untracked", and a button that opens the wide view in a dialog. On a phone it turns
+  vertical, with 44 px rows and "Now" and "Today" views that switch with a swipe.
+- Mini layout: one row of figures and the top three consumers as bars.
+- Tile layout: one figure chosen with `metric` and a line of context.
+- The card tells sections dashboards its preferred size for each layout.
+- Origin bands split across the width of each flow, solar next to grid, in the wide
+  layout with up to 16 flows.
+- `control_entity` on a consumer: a switch, input boolean or button next to its row, with
+  optional confirmation.
+- Focus view of a consumer: power, today's energy and solar share, its day as a chart,
+  its control and more-info. Opened with `focus: true` or the `focus` tap action.
+- Moments: a pulse when a consumer rises above its threshold, a "100 % solar" or
+  "Exporting" badge, and optional confetti at sunset after a day without the grid.
+- Grid outage notice, from `outage_entity` or an unavailable grid power.
+- Ambient display (`display_mode: ambient`) for wall tablets, with night dimming and
+  pixel shift.
+- Styles: `aurora`, `minimal` and `blueprint`.
+- `performance_mode`: `auto`, `full` or `lite`. Automatic turns to lite on slow devices
+  and when reduced motion or data saving is on.
+- Editor sections for layout (with a picture of each one), origin tracing, sky, money,
+  time machine, focus, moments, ambient, style and performance.
+- A performance test that runs every layout on a CPU slowed down four times.
+
+### Changed
+
+- Particles are now dots that only animate `transform`; nothing in the card animates
+  anything other than `transform` and `opacity`.
+- Sparklines are drawn without extra elements and ask for their history only once the
+  card is visible in the wide layout.
+- Sky, sparklines and the time machine are on by default only in the wide layout.
+- With more than 16 rows, particles run only on the source flows.
+- At most 300 elements are on screen with 40 consumers unfolded.
+- The automatic layout no longer depends on `compact_width` alone; see "When updating".
+
+### Removed
+
+- `animation_fps`. Use `performance_mode: lite` or `particles: false` instead.
+
+### Fixed
+
+- A card in a sections view now fits the height it is given.
+
+### When updating
+
+- `layout: compact` used to mean the vertical list. It is now the tablet layout, which
+  is horizontal unless the card is narrow and free to grow. To keep the vertical list
+  everywhere, add `orientation: vertical`.
+- `compact_width` (now 440 by default) only decides when the compact layout turns
+  vertical. The change from wide to compact happens at 640 px.
+- A card between 360 and 639 px wide that used to show the wide layout now shows the
+  compact one, without sky, sparklines or time machine. Set `layout: wide` to keep the
+  old look, or set `sky`, `sparklines` or `time_machine` to `true` to keep those in the
+  compact layout.
+- `particle_duration_min` and `particle_duration_max` now mean the seconds a dot takes to
+  cross its flow, and default to 1.2 and 6. Values tuned for 0.1.0 will look faster:
+  roughly triple them.
+- `animation_fps` is ignored; remove it.
+- Manual installations must copy the new files in `dist/` as well.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added
@@ -42,4 +110,5 @@ All notable changes to this project are documented here. The format follows
   [migration guide](README.md#migrating-from-power-flow-card-plus).
 
 [Unreleased]: https://github.com/horizonteroot/powerweave-card/compare/main...HEAD
-[0.1.0]: https://github.com/horizonteroot/powerweave-card/commits/main
+[0.2.0]: https://github.com/horizonteroot/powerweave-card/commits/main
+[0.1.0]: https://github.com/horizonteroot/powerweave-card/commit/f680a42

@@ -10,6 +10,7 @@ export interface Hass {
   language?: string;
   config?: { currency?: string; time_zone?: string };
   callWS?: <T>(msg: Record<string, unknown>) => Promise<T>;
+  callService?: (domain: string, service: string, data?: Record<string, unknown>) => unknown;
 }
 
 export type SourceType = 'solar' | 'grid' | 'battery' | 'generator';
@@ -37,12 +38,19 @@ export interface SourceConfig extends NodeConfig {
   discharge_entity?: string;
   soc_entity?: string;
   forecast_entity?: string;
+  /** Grid only: binary sensor that is on during a grid outage. */
+  outage_entity?: string;
 }
 
 export interface ConsumerConfig extends NodeConfig {
   group?: string;
   secondary_entity?: string;
   solar_first?: boolean;
+  /** switch, input_boolean or button shown as a control on the consumer. */
+  control_entity?: string;
+  control_confirm?: boolean;
+  /** Power in W that triggers the pulse; defaults to pulse_threshold. */
+  threshold?: number;
 }
 
 export interface GroupConfig {
@@ -60,8 +68,17 @@ export interface ChipConfig {
 }
 
 export interface Options {
-  layout: 'auto' | 'wide' | 'compact';
+  layout: 'auto' | 'wide' | 'compact' | 'mini' | 'tile';
+  orientation: 'auto' | 'horizontal' | 'vertical';
   compact_width: number;
+  metric: 'solar' | 'grid' | 'home' | 'self_consumption' | 'battery';
+  performance_mode: 'auto' | 'full' | 'lite';
+  display_mode: 'normal' | 'ambient';
+  style: 'aurora' | 'minimal' | 'blueprint';
+  focus: boolean;
+  moments: boolean;
+  confetti: boolean;
+  pulse_threshold: number;
   show_status: boolean;
   max_visible: number;
   min_power: number;
@@ -87,7 +104,6 @@ export interface Options {
   time_machine: boolean;
   update_interval: number;
   smoothing: number;
-  animation_fps: number;
 }
 
 export interface CardConfig extends Partial<Options> {
@@ -118,6 +134,8 @@ export interface Cfg extends Options {
   history: string[];
   /** Group index of each consumer, -1 when ungrouped. */
   groupOf: number[];
+  /** Effects the user did not set: on in the wide layout, off in the smaller ones. */
+  auto: Record<string, boolean>;
   /** Stable key for per-device storage. */
   key: string;
 }

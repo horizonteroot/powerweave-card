@@ -15,7 +15,7 @@ function expectNoOverlap(boxes: Box[]) {
 describe('layout', () => {
   for (const count of [0, 1, 8, 40]) {
     it(`places ${count} consumers without overlaps`, () => {
-      const result = layout(600, 3, rows(count), false);
+      const result = layout(600, 3, rows(count));
       const home: Box = {
         x: result.hx - result.r,
         y: result.hy - result.r,
@@ -34,11 +34,11 @@ describe('layout', () => {
   }
 
   it('grows with the number of rows', () => {
-    expect(layout(600, 3, rows(40), false).h).toBeGreaterThan(layout(600, 3, rows(8), false).h);
+    expect(layout(600, 3, rows(40)).h).toBeGreaterThan(layout(600, 3, rows(8)).h);
   });
 
-  it('stacks everything vertically in compact mode', () => {
-    const result = layout(360, 3, rows(40), true);
+  it('stacks everything vertically on narrow cards', () => {
+    const result = layout(360, 3, rows(40), { vertical: true, small: true });
     expect(result.compact).toBe(true);
     expectNoOverlap([...result.src, ...result.rows]);
     const lowestSource = Math.max(...result.src.map((box) => box.y + box.h));
@@ -48,17 +48,29 @@ describe('layout', () => {
   });
 
   it('gives open headers no flow', () => {
-    const result = layout(
-      600,
-      1,
-      [
-        { head: true, child: false },
-        { head: false, child: true },
-      ],
-      false,
-    );
+    const result = layout(600, 1, [
+      { head: true, child: false },
+      { head: false, child: true },
+    ]);
     expect(result.rows[0].d).toBe('');
     expect(result.rows[1].d).not.toBe('');
     expect(result.rows[1].x).toBeGreaterThan(result.rows[0].x);
+  });
+
+  it('squeezes the compact layout into a fixed height', () => {
+    const free = layout(376, 3, rows(7), { small: true });
+    const fitted = layout(376, 3, rows(7), { small: true, avail: 300 });
+    expect(fitted.h).toBeLessThanOrEqual(300);
+    expect(fitted.h).toBeLessThan(free.h);
+    expectNoOverlap([...fitted.src, ...fitted.rows]);
+    expect(fitted.rows.every((box) => box.x + box.w <= 376.01)).toBe(true);
+  });
+
+  it('gives every flow its two ends, for the particles', () => {
+    const result = layout(900, 2, rows(3));
+    for (const box of [...result.src, ...result.rows]) {
+      expect(box.a).toHaveLength(4);
+      expect(box.d.startsWith(`M${box.a![0]}`)).toBe(true);
+    }
   });
 });

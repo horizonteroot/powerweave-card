@@ -1,9 +1,7 @@
 // Builds demo/index.html (a self-contained playground with simulated data) and, with
-// --shoot, renders docs/images/*.png from the real card using headless Chrome.
-import { spawn } from 'node:child_process';
-import { createReadStream, existsSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import { extname, join } from 'node:path';
+// --shoot, renders docs/images/*.png from the real card with Playwright.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as mdi from '@mdi/js';
 
@@ -37,6 +35,9 @@ const ICONS = [
   'stove',
   'television',
   'lightbulb-group',
+  'arrow-expand',
+  'power',
+  'leaf',
 ];
 const camel = (name) => 'mdi' + name.replace(/(^|-)(\w)/g, (_, __, c) => c.toUpperCase());
 const paths = Object.fromEntries(ICONS.map((name) => ['mdi:' + name, mdi[camel(name)]]));
@@ -75,18 +76,14 @@ const html = `<!doctype html>
       #host {
         margin: 0 auto;
       }
-      ha-card {
-        display: block;
-        border-radius: 14px;
-        background: var(--card-background-color);
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-      }
     </style>
   </head>
   <body>
     <div id="host"></div>
     <script type="module">
-      // Query: ?theme=dark&w=920&lang=es&n=40&at=13:20&tm=150&static
+      // Query: ?theme=dark&w=920&h=376&lang=es&n=40&at=13:20&tm=150&static&layout=compact
+      //        &perf=lite&style=blueprint&display=ambient&metric=grid&place=panel&hidden
+      //        &focus&open=focus
       const ICONS = ${JSON.stringify(paths)};
       const query = new URLSearchParams(location.search);
       if (query.get('theme') === 'dark') document.body.classList.add('dark');
@@ -99,7 +96,18 @@ const html = `<!doctype html>
         Date.now = () => real() + offset;
       }
 
-      customElements.define('ha-card', class extends HTMLElement {});
+      // Stand-in for Home Assistant's card frame: a block with a background.
+      customElements.define(
+        'ha-card',
+        class extends HTMLElement {
+          constructor() {
+            super();
+            this.attachShadow({ mode: 'open' }).innerHTML =
+              '<style>:host{display:block;border-radius:14px;background:var(--card-background-color);' +
+              'color:var(--primary-text-color);box-shadow:0 1px 3px rgba(0,0,0,.2)}</style><slot></slot>';
+          }
+        },
+      );
       customElements.define(
         'ha-icon',
         class extends HTMLElement {
@@ -185,6 +193,7 @@ const html = `<!doctype html>
           state: 'above_horizon',
           attributes: { next_rising: today(8, 12), next_setting: today(17, 46) },
         },
+        'switch.water_heater': { state: 'on', attributes: {} },
         'sensor.water_heater_temperature': {
           state: '52.4',
           attributes: { unit_of_measurement: '°C' },
@@ -206,6 +215,10 @@ const html = `<!doctype html>
           states,
           locale: { language: query.get('lang') ?? 'en', time_format: '24' },
           config: { currency: 'EUR' },
+          callService: (domain, service, data) => {
+            const state = fixedStates[data.entity_id];
+            if (state) fixedStates[data.entity_id] = { ...state, state: state.state === 'on' ? 'off' : 'on' };
+          },
           // Simulated 5-minute statistics so sparklines and the time machine work.
           callWS: async (msg) => {
             const out = {};
@@ -249,25 +262,44 @@ const html = `<!doctype html>
           name,
           icon,
           ...(id === 'water_heater'
-            ? { secondary_entity: 'sensor.water_heater_temperature', solar_first: true }
+            ? {
+                secondary_entity: 'sensor.water_heater_temperature',
+                control_entity: 'switch.water_heater',
+                solar_first: true,
+              }
             : {}),
           ...(id === 'ev_charger' ? { solar_first: true } : {}),
           ...(id.startsWith('bedroom') ? { group: 'bedrooms' } : {}),
         })),
         groups: [{ id: 'bedrooms', name: 'Bedrooms', icon: 'mdi:bed', collapsed: true }],
       };
+      for (const [param, option] of [
+        ['layout', 'layout'],
+        ['perf', 'performance_mode'],
+        ['style', 'style'],
+        ['display', 'display_mode'],
+        ['metric', 'metric'],
+      ])
+        if (query.get(param)) config[option] = query.get(param);
+      if (query.has('focus')) config.focus = true;
 
       await import('../dist/powerweave-card.js');
       const host = document.getElementById('host');
       host.style.width = (query.get('w') ?? 920) + 'px';
       const card = document.createElement('powerweave-card');
+      if (query.get('h')) {
+        // A fixed height, as in a sections view.
+        host.style.height = query.get('h') + 'px';
+        card.layout = 'grid';
+      } else if (query.get('place')) card.layout = query.get('place');
+      if (query.has('hidden')) host.style.display = 'none';
       card.setConfig(config);
       card.hass = makeHass();
       host.append(card);
       if (!query.has('static')) setInterval(() => (card.hass = makeHass()), 1000);
       if (query.has('tm')) {
         const root = card.shadowRoot;
-        setTimeout(() => root.querySelector('.tb').click(), 300);
+        setTimeout(() => root.querySelector('.th0').click(), 300);
         setTimeout(() => {
           const bar = root.querySelector('.bar');
           const rect = bar.getBoundingClientRect();
@@ -275,6 +307,11 @@ const html = `<!doctype html>
           for (const type of ['pointerdown', 'pointerup'])
             bar.dispatchEvent(new PointerEvent(type, { clientX: x, pointerId: 1 }));
         }, 2500);
+      }
+      if (query.get('open')) {
+        // ?open=focus opens the focus view of the first row, ?open=dialog the wide view.
+        const selector = query.get('open') === 'focus' ? '[data-n="c0"]' : '.tb:not(.tv):not(.th0)';
+        setTimeout(() => card.shadowRoot.querySelector(selector)?.click(), 1500);
       }
       window.card = card;
     </script>
@@ -285,41 +322,45 @@ writeFileSync(join(root, 'demo/index.html'), html);
 console.log('demo/index.html written');
 
 if (process.argv.includes('--shoot')) {
-  const chrome =
-    process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-  if (!existsSync(chrome)) throw new Error('Chrome not found; set CHROME to its path');
-  const types = { '.html': 'text/html', '.js': 'text/javascript' };
-  const server = createServer((req, res) => {
-    const file = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-    if (!file.startsWith(root) || !existsSync(file)) return res.writeHead(404).end();
-    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
-    createReadStream(file).pipe(res);
-  }).listen(0, '127.0.0.1');
-  await new Promise((resolve) => server.once('listening', resolve));
-  const base = `http://127.0.0.1:${server.address().port}/demo/index.html`;
+  const { launch, serve } = await import('./browser.mjs');
+  const { server, base } = await serve();
   const shots = (process.env.SHOTS ? JSON.parse(process.env.SHOTS) : null) ?? [
     ['docs/images/preview.png', '?theme=dark&w=920&at=13:20&static', 968, 600],
     ['docs/images/preview-light.png', '?w=920&at=13:20&static', 968, 600],
     ['docs/images/preview-time-machine.png', '?theme=dark&w=920&at=19:30&tm=150&static', 968, 690],
-    ['docs/images/preview-compact.png', '?theme=dark&w=360&at=13:20&static', 500, 860],
+    ['docs/images/preview-compact.png', '?theme=dark&w=400&h=376&at=13:20&static', 448, 424],
+    ['docs/images/preview-mobile.png', '?w=390&at=13:20&static', 438, 700],
+    ['docs/images/preview-mini.png', '?theme=dark&w=400&h=184&at=13:20&static', 448, 232],
+    ['docs/images/preview-tile.png', '?w=200&h=120&at=13:20&static&metric=grid', 248, 168],
+    ['docs/images/preview-panel.png', '?theme=dark&w=1200&place=panel&at=13:20&static', 1248, 640],
+    ['docs/images/preview-blueprint.png', '?w=920&at=13:20&static&style=blueprint', 968, 600],
+    [
+      'docs/images/preview-ambient.png',
+      '?theme=dark&w=920&at=13:20&static&display=ambient',
+      968,
+      600,
+    ],
+    [
+      'docs/images/preview-focus.png',
+      '?theme=dark&w=920&at=13:20&static&focus&open=focus',
+      968,
+      600,
+    ],
   ];
+  const browser = await launch();
   for (const [out, search, width, height] of shots) {
-    await new Promise((resolve, reject) => {
-      const child = spawn(chrome, [
-        '--headless=new',
-        '--disable-gpu',
-        '--hide-scrollbars',
-        '--force-device-scale-factor=2',
-        `--window-size=${width},${height}`,
-        '--virtual-time-budget=6000',
-        `--screenshot=${join(root, out)}`,
-        base + search,
-      ]);
-      child.on('exit', (code) =>
-        code ? reject(new Error('Chrome exited with ' + code)) : resolve(),
-      );
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
+    page.on('console', (msg) => {
+      if (/warning|error/.test(msg.type()) && !/favicon|404/.test(msg.text()))
+        console.log('  page:', msg.text());
     });
+    page.on('pageerror', (err) => console.log('  page error:', err.message));
+    await page.goto(base + search);
+    await page.waitForTimeout(Number(process.env.WAIT ?? 3500));
+    await page.screenshot({ path: join(root, out) });
+    await page.close();
     console.log(out);
   }
+  await browser.close();
   server.close();
 }

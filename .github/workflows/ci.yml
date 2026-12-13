@@ -29,3 +29,18 @@ jobs:
           git diff --exit-code -- dist
       - name: Size budget
         run: pnpm size
+
+  performance:
+    name: Performance on a slow device
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright-core install --with-deps chromium
+      - name: CPU x4, every layout, full, lite and hidden
+        run: pnpm perf

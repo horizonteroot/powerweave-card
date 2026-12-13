@@ -1,6 +1,9 @@
 import '../src/powerweave-card';
 import type { CardConfig, Hass, HassEntity } from '../src/types';
 
+// The same on every machine: "auto" performance must not turn to lite on a small CI runner.
+Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8, configurable: true });
+
 export const power = (value: number | string, unit = 'W'): HassEntity => ({
   state: String(value),
   attributes: { unit_of_measurement: unit, device_class: 'power' },
@@ -42,14 +45,24 @@ export function exampleStates(count: number, seed = 0): Record<string, HassEntit
   return states;
 }
 
-/** Mounts a card with a known width (the test DOM never reports sizes). */
-export async function mount(config: CardConfig, hass: Hass, width = 600): Promise<any> {
+/**
+ * Mounts a card with a known size (the test DOM never reports sizes). A height means
+ * the dashboard fixes it, as in a sections view; `place` is what Home Assistant sets
+ * as the `layout` property of the card.
+ */
+export async function mount(
+  config: CardConfig,
+  hass: Hass,
+  width = 700,
+  height = 0,
+  place: string | undefined = height ? 'grid' : undefined,
+): Promise<any> {
   const card = document.createElement('powerweave-card') as any;
   card.setConfig(config);
+  if (place) card.layout = place;
   document.body.append(card);
-  card._setWidth(width);
   card.hass = hass;
-  card._apply();
+  card._setSize(width, height);
   await card.updateComplete;
   return card;
 }
