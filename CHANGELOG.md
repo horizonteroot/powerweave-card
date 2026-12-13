@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The performance test has a `--quick` flag for a short local pass. CI always runs the
+  full pass, with an explicit time limit.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added

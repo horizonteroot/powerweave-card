@@ -60,10 +60,19 @@ the browser's style and paint work. Run it with `pnpm bench`.
 ### On a slow device
 
 `pnpm perf` opens the demo page in Chromium with the CPU slowed down four times
-(`Emulation.setCPUThrottlingRate`), feeds it new sensor values every second for 30
-seconds and measures each layout in full mode, in lite mode and with the card scrolled
-out of view. CI runs it on every push. These figures are from headless Chrome on an
-Apple M-series laptop, slowed down four times.
+(`Emulation.setCPUThrottlingRate`), feeds it new sensor values every second and
+measures each layout in full mode, in lite mode and with the card scrolled out of view.
+
+There are two passes:
+
+- The **full pass** measures each of the nine cases for 30 seconds and takes about five
+  minutes. It is the default, and the only one CI runs, on every push, with a time
+  limit of 15 minutes.
+- The **quick pass**, `pnpm perf --quick`, measures each case for 6 seconds. It is a
+  local check while working on the card; the script refuses to run it in CI.
+
+The figures below are from the **full pass**, in headless Chrome on an Apple M-series
+laptop slowed down four times.
 
 | Layout             | Mode   | Tasks over 50 ms | Script | Main thread | Memory drift | Frames per second |
 | ------------------ | ------ | ---------------- | ------ | ----------- | ------------ | ----------------- |

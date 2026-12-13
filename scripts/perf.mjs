@@ -2,12 +2,24 @@
 // in Chromium with the CPU throttled four times, in each layout and in full, lite and
 // hidden mode. Fails when a figure is over its limit.
 //
-//   DURATION=30 (seconds per run)   ONLY=wide (one layout)   JSON=1 (print the raw rows)
+// The full pass measures every case for 30 seconds; it is the one CI runs and the one
+// the figures in docs/performance.md come from. For a fast local check:
+//
+//   --quick     6 seconds per case. Never accepted in CI.
+//   ONLY=wide   one layout only. Never accepted in CI.
+//   JSON=1      also print the raw rows.
 /* global window, document, performance, PerformanceObserver, requestAnimationFrame --
    used inside functions that run in the page, not in Node. */
 import { launch, serve } from './browser.mjs';
 
-const SECONDS = Number(process.env.DURATION ?? 30);
+const QUICK = process.argv.includes('--quick');
+const SECONDS = QUICK ? 6 : 30;
+const PASS = QUICK ? 'quick' : 'full';
+if (process.env.CI && (QUICK || process.env.ONLY)) {
+  console.error('CI must run the full pass: remove --quick and ONLY.');
+  process.exit(2);
+}
+console.log(`Performance test, ${PASS} pass: ${SECONDS} s per case.`);
 const THROTTLE = 4;
 const LIMITS = {
   longTasks: 0, // tasks over 50 ms after loading
@@ -121,7 +133,7 @@ await browser.close();
 server.close();
 if (process.env.JSON) console.log(JSON.stringify(rows));
 console.log(
-  `CPU x${THROTTLE}, ${SECONDS} s per run, sensors at 1 Hz. Limits: ${LIMITS.longTasks} long tasks, ` +
+  `${PASS[0].toUpperCase() + PASS.slice(1)} pass: CPU x${THROTTLE}, ${SECONDS} s per case, sensors at 1 Hz. Limits: ${LIMITS.longTasks} long tasks, ` +
     `script <= ${LIMITS.script} %, heap +-${LIMITS.heap} MB, >= ${LIMITS.fps} fps in full mode, ` +
     `main thread <= ${LIMITS.hiddenCpu} % while hidden.`,
 );

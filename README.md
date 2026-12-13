@@ -367,7 +367,8 @@ pnpm test    # unit and render tests
 pnpm lint
 pnpm bench   # update benchmark with 40 consumers
 pnpm size    # size budget of every file in dist/
-pnpm perf    # every layout on a CPU slowed down four times (needs Chrome or Chromium)
+pnpm perf    # every layout on a CPU slowed down four times (needs Chrome or Chromium);
+             # add --quick for a 6 s per case local check
 pnpm demo    # writes demo/index.html, a playground with simulated data
 ```
 

@@ -33,6 +33,9 @@ jobs:
   performance:
     name: Performance on a slow device
     runs-on: ubuntu-latest
+    # The full pass takes about 5 minutes (9 cases of 30 s plus loading) and the
+    # whole job about 6.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -42,5 +45,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright-core install --with-deps chromium
-      - name: CPU x4, every layout, full, lite and hidden
+      - name: CPU x4, every layout, full, lite and hidden (full pass, 30 s per case)
+        timeout-minutes: 15
         run: pnpm perf
