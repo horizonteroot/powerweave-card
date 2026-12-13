@@ -1831,7 +1831,11 @@ export class PowerWeaveCard extends LitElement {
         >
           <ha-icon icon=${row.head ? 'mdi:chevron-down' : icon}></ha-icon
           ><span class="nm">${name}</span>${
-            row.head || dense || (compact && !this._vert) ? nothing : html`<span class="s2"></span>`
+            // The horizontal compact layout has no second line: the secondary value
+            // goes after the power, and only rows that have one get the element.
+            row.head || dense || (compact && !this._vert && !consumer?.secondary_entity)
+              ? nothing
+              : html`<span class="s2"></span>`
           }<span class="v"></span>${
             consumer?.control_entity && !compact
               ? html`<button

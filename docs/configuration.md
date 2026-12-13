@@ -86,18 +86,18 @@ battery.
 
 `consumers` is a list of any length.
 
-| Option                      | What it does                                                          |
-| --------------------------- | --------------------------------------------------------------------- |
-| `entity`                    | Power sensor in W, kW or MW. Required.                                |
-| `name`, `icon`, `color`     | Appearance. The name defaults to the entity's friendly name.          |
-| `group`                     | `id` of the [group](#groups) the consumer belongs to.                 |
-| `secondary_entity`          | Any entity shown under the name: a temperature, a state of charge…    |
-| `control_entity`            | A switch, input boolean or button. See [Controls](#controls).         |
-| `control_confirm`           | Ask before switching.                                                 |
-| `threshold`                 | Power (W) above which this consumer pulses. See [Moments](#moments).  |
-| `solar_first`               | With `origin_model: priority`, this consumer takes solar power first. |
-| `invert`                    | Flip the sign of the sensor.                                          |
-| `tap_action`, `hold_action` | See [Actions](#actions).                                              |
+| Option                      | What it does                                                                                                          |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `entity`                    | Power sensor in W, kW or MW. Required.                                                                                |
+| `name`, `icon`, `color`     | Appearance. The name defaults to the entity's friendly name.                                                          |
+| `group`                     | `id` of the [group](#groups) the consumer belongs to.                                                                 |
+| `secondary_entity`          | Any entity shown under the name (after the power in the horizontal compact layout): a temperature, a state of charge… |
+| `control_entity`            | A switch, input boolean or button. See [Controls](#controls).                                                         |
+| `control_confirm`           | Ask before switching.                                                                                                 |
+| `threshold`                 | Power (W) above which this consumer pulses. See [Moments](#moments).                                                  |
+| `solar_first`               | With `origin_model: priority`, this consumer takes solar power first.                                                 |
+| `invert`                    | Flip the sign of the sensor.                                                                                          |
+| `tap_action`, `hold_action` | See [Actions](#actions).                                                                                              |
 
 A consumer whose entity is missing or unavailable stays in the list, dimmed and marked
 "Unavailable", and counts as 0 W.

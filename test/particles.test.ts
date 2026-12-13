@@ -301,3 +301,44 @@ describe('automatic performance level', () => {
     expect(info).not.toHaveBeenCalled();
   });
 });
+
+describe('secondary value in the compact layout', () => {
+  it('shows it on the line of the power, only on the rows that have one', async () => {
+    const config = example(3, { layout: 'compact', min_power: 0, sort_by_power: false });
+    config.consumers[0].secondary_entity = 'sensor.tank_temperature';
+    const states = {
+      ...exampleStates(3),
+      'sensor.tank_temperature': { state: '52.4', attributes: { unit_of_measurement: '°C' } },
+    };
+    const card = await mount(config, hassOf(states), 400, 376);
+    const root = card.shadowRoot;
+    expect(root.querySelector('.stage').className).toMatch(/\bcm\b/);
+    expect(root.querySelector('.stage').className).not.toMatch(/\bcp\b/);
+    const row = root.querySelector('[data-n="c0"]');
+    expect(row.querySelector('.s2').textContent).toBe('52.4 °C');
+    // Name, then the secondary value and the power, which share the second line.
+    expect(Array.from(row.children, (el: any) => el.className).slice(1)).toEqual(['nm', 's2', 'v']);
+    expect(row.querySelector('.v').textContent).toMatch(/ W$/);
+    expect(root.querySelector('[data-n="c1"] .s2')).toBeNull();
+    expect(root.querySelector('[data-n="c2"] .s2')).toBeNull();
+
+    const css = String(styles).replace(/\s+/g, ' ');
+    expect(css).toContain('.cm:not(.cp) .nc .v { grid-column: 2; grid-row: 2; }');
+    expect(css).toMatch(
+      /\.cm:not\(\.cp\) \.nc \.s2 \{ grid-column: 3; grid-row: 2; [^}]*font-size: 11px; \}/,
+    );
+    expect(css).toMatch(/\.cm:not\(\.cp\) \.nc \.s2::before \{ content: '·/);
+
+    // It follows the entity, and leaves no separator behind when the entity goes.
+    card.hass = hassOf({
+      ...states,
+      'sensor.tank_temperature': { state: '48', attributes: { unit_of_measurement: '°C' } },
+    });
+    await card.updateComplete;
+    expect(row.querySelector('.s2').textContent).toBe('48.0 °C');
+    card.hass = hassOf(exampleStates(3));
+    await card.updateComplete;
+    expect(row.querySelector('.s2').textContent).toBe('');
+    expect(css).toContain('.s2:empty { display: none; }');
+  });
+});

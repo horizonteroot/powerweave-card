@@ -440,9 +440,27 @@ export const styles = css`
   .cm .nc {
     line-height: 1.15;
   }
+  /* Horizontal compact: name above; power and, after a dot, the secondary value below.
+     The power is never cut: the secondary value takes what is left of the line. */
+  .cm:not(.cp) .nc {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .cm:not(.cp) .nc .nm {
+    grid-column: 2 / -1;
+    grid-row: 1;
+  }
   .cm:not(.cp) .nc .v {
     grid-column: 2;
-    grid-row: auto;
+    grid-row: 2;
+  }
+  .cm:not(.cp) .nc .s2 {
+    grid-column: 3;
+    grid-row: 2;
+    margin-left: -4px;
+    font-size: 11px;
+  }
+  .cm:not(.cp) .nc .s2::before {
+    content: '·\\00a0';
   }
 
   /* Compact layout */

@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-13
+
+### Fixed
+
+- The horizontal compact layout did not show `secondary_entity`. It is now on the line
+  of the power, after a dot, in the secondary colour and a smaller size, so the row
+  keeps its height. When the line is too narrow the secondary value is cut, never the
+  power.
+
 ## [0.2.2] - 2026-12-13
 
 ### Added
@@ -184,7 +193,8 @@ All notable changes to this project are documented here. The format follows
   [migration guide](README.md#migrating-from-power-flow-card-plus).
 
 [Unreleased]: https://github.com/horizonteroot/powerweave-card/compare/main...HEAD
-[0.2.2]: https://github.com/horizonteroot/powerweave-card/commits/main
+[0.2.3]: https://github.com/horizonteroot/powerweave-card/commits/main
+[0.2.2]: https://github.com/horizonteroot/powerweave-card/commit/e574141
 [0.2.1]: https://github.com/horizonteroot/powerweave-card/commit/d06acff
 [0.2.0]: https://github.com/horizonteroot/powerweave-card/commit/3b9ab1b
 [0.1.0]: https://github.com/horizonteroot/powerweave-card/commit/f680a42
