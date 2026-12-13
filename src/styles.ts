@@ -1,4 +1,41 @@
-import { css } from 'lit';
+import { css, unsafeCSS } from 'lit';
+
+/** Steps of the particle keyframes: the flow curve as this many straight pieces. */
+const STEPS = 20;
+
+/**
+ * Height of the flow curve at a fraction `p` of its length. A flow is the cubic
+ * `M x1 y1 C mx y1 mx y2 x2 y2`, with mx half way: the same curve for every flow once
+ * both axes are scaled to 0..1.
+ */
+export function curve(p: number): number {
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 24; i++) {
+    const t = (low + high) / 2;
+    if (1.5 * t * (1 - t) + t * t * t < p) low = t;
+    else high = t;
+  }
+  const t = (low + high) / 2;
+  return 3 * t * t - 2 * t * t * t;
+}
+
+/**
+ * Keyframes that carry a dot along a flow with one transform animation. A single
+ * animation per element runs on the compositor; an animated dot inside an animated
+ * element (one axis each) made the browser recalculate styles on every frame.
+ */
+function along(name: string, vertical: boolean): string {
+  let frames = '';
+  for (let i = 0; i <= STEPS; i++) {
+    const p = i / STEPS;
+    const q = Math.round(curve(p) * 1000) / 1000;
+    // Fades in and out over the first and last tenth of the way.
+    const edge = Math.min(i, STEPS - i);
+    frames += `${(i * 100) / STEPS}%{transform:translate(calc(var(--dx)*${vertical ? q : p}),calc(var(--dy)*${vertical ? p : q}));opacity:${edge > 1 ? 1 : edge / 2}}`;
+  }
+  return `@keyframes ${name}{${frames}}`;
+}
 
 /*
  * Rules of the house: only transform and opacity are ever animated, there are no
@@ -222,8 +259,7 @@ export const styles = css`
     opacity: 0.8;
   }
 
-  /* Particles: the element moves along one axis, its dot along the other. The
-     easing of the dot is the exact shape of the flow curve. */
+  /* Particles: one element and one transform animation each, along the flow curve */
   .pt {
     position: absolute;
     width: 0;
@@ -240,79 +276,27 @@ export const styles = css`
     height: 5px;
     border-radius: 50%;
     background: var(--c);
-    animation: py var(--d, 3s) cubic-bezier(0.5, 0, 0.5, 1) infinite;
   }
   .pt.og::before {
     background: var(--primary-text-color);
   }
   .pt.vy {
-    animation-name: pyl;
+    animation-name: py;
   }
-  .pt.vy::before {
-    animation-name: pxe;
-  }
-  .pt.d2,
-  .pt.d2::before {
+  .pt.d2 {
     animation-delay: calc(var(--d, 3s) / -2);
   }
-  .pt[rev],
-  .pt[rev]::before {
+  .pt[rev] {
     animation-direction: reverse;
   }
-  .stage[paused] .pt,
-  .stage[paused] .pt::before {
+  .stage[paused] .pt {
     animation-play-state: paused;
   }
   .pt[off],
   .nop .pt {
     display: none;
   }
-  @keyframes px {
-    0% {
-      transform: translateX(0);
-      opacity: 0;
-    }
-    10% {
-      transform: translateX(calc(var(--dx) * 0.1));
-      opacity: 1;
-    }
-    90% {
-      transform: translateX(calc(var(--dx) * 0.9));
-      opacity: 1;
-    }
-    100% {
-      transform: translateX(var(--dx));
-      opacity: 0;
-    }
-  }
-  @keyframes py {
-    to {
-      transform: translateY(var(--dy));
-    }
-  }
-  @keyframes pyl {
-    0% {
-      transform: translateY(0);
-      opacity: 0;
-    }
-    10% {
-      transform: translateY(calc(var(--dy) * 0.1));
-      opacity: 1;
-    }
-    90% {
-      transform: translateY(calc(var(--dy) * 0.9));
-      opacity: 1;
-    }
-    100% {
-      transform: translateY(var(--dy));
-      opacity: 0;
-    }
-  }
-  @keyframes pxe {
-    to {
-      transform: translateX(var(--dx));
-    }
-  }
+  ${unsafeCSS(along('px', false) + along('py', true))}
   @keyframes pulse {
     from {
       transform: scale(0.4);

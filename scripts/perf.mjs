@@ -27,6 +27,9 @@ const LIMITS = {
   heap: 2, // MB of drift, with a forced collection before each reading
   fps: 55, // with particles, full mode
   hiddenCpu: 1, // % of main-thread time with the card hidden
+  // % of main-thread time, by layout and mode. `warn` only prints a warning.
+  main: { 'compact full': 25, 'compact lite': 15, 'mini lite': 15 },
+  warn: { 'wide full': 35 },
 };
 const LAYOUTS = [
   ['wide', 'w=1200', 1248, 760],
@@ -42,6 +45,7 @@ const MODES = [
 const { server, base } = await serve();
 const browser = await launch(['--js-flags=--expose-gc', '--enable-precise-memory-info']);
 const rows = [];
+const warnings = [];
 let failed = false;
 
 for (const [layout, size, width, height] of LAYOUTS) {
@@ -102,12 +106,28 @@ for (const [layout, size, width, height] of LAYOUTS) {
       longTasks: probe.long,
       script: ((after.ScriptDuration - before.ScriptDuration) / elapsed) * 100,
       cpu: ((after.TaskDuration - before.TaskDuration) / elapsed) * 100,
+      // Style recalculation plus layout.
+      style:
+        ((after.RecalcStyleDuration +
+          after.LayoutDuration -
+          before.RecalcStyleDuration -
+          before.LayoutDuration) /
+          elapsed) *
+        100,
       heap: (after.JSHeapUsedSize - before.JSHeapUsedSize) / 1048576,
       fps: mode === 'hidden' ? null : probe.frames / probe.seconds,
       nodes: probe.nodes,
       particles: probe.particles,
     };
+    // What is left of the main thread: painting, compositing and the cost of
+    // producing each frame.
+    row.style = Math.max(0, row.style);
+    row.paint = Math.max(0, row.cpu - row.script - row.style);
     const problems = [...errors];
+    const key = `${layout} ${mode}`;
+    if (row.cpu > LIMITS.main[key]) problems.push(`main thread over ${LIMITS.main[key]} %`);
+    const warning = row.cpu > LIMITS.warn[key] ? `main thread over ${LIMITS.warn[key]} %` : '';
+    if (warning) warnings.push(`${key}: ${warning}`);
     if (row.longTasks > LIMITS.longTasks) problems.push('long tasks');
     if (row.script > LIMITS.script) problems.push('script time');
     if (Math.abs(row.heap) > LIMITS.heap) problems.push('memory');
@@ -120,12 +140,14 @@ for (const [layout, size, width, height] of LAYOUTS) {
     rows.push(row);
     console.log(
       `${problems.length ? 'FAIL' : 'ok  '} ${layout.padEnd(8)} ${mode.padEnd(7)}` +
-        ` long tasks ${row.longTasks}   script ${row.script.toFixed(2).padStart(5)} %` +
-        `   main thread ${row.cpu.toFixed(2).padStart(5)} %` +
+        ` long tasks ${row.longTasks}   main thread ${row.cpu.toFixed(2).padStart(5)} %` +
+        ` (script ${row.script.toFixed(2)}, style and layout ${row.style.toFixed(2)},` +
+        ` paint and rest ${row.paint.toFixed(2)})` +
         `   heap ${(row.heap >= 0 ? '+' : '') + row.heap.toFixed(2)} MB` +
         `   ${row.fps === null ? 'no frames counted' : row.fps.toFixed(1) + ' fps'}` +
         `   ${row.nodes} nodes, ${row.particles} particles` +
-        (problems.length ? `   <- ${problems.join(', ')}` : ''),
+        (problems.length ? `   <- ${problems.join(', ')}` : '') +
+        (warning ? `   (warning: ${warning})` : ''),
     );
   }
 }
@@ -135,6 +157,8 @@ if (process.env.JSON) console.log(JSON.stringify(rows));
 console.log(
   `${PASS[0].toUpperCase() + PASS.slice(1)} pass: CPU x${THROTTLE}, ${SECONDS} s per case, sensors at 1 Hz. Limits: ${LIMITS.longTasks} long tasks, ` +
     `script <= ${LIMITS.script} %, heap +-${LIMITS.heap} MB, >= ${LIMITS.fps} fps in full mode, ` +
-    `main thread <= ${LIMITS.hiddenCpu} % while hidden.`,
+    `main thread <= ${LIMITS.hiddenCpu} % while hidden, <= 25 % in compact full and <= 15 % in ` +
+    `compact and mini lite; a warning over 35 % in wide full.`,
 );
+for (const warning of warnings) console.log(`::warning title=Performance::${warning}`);
 process.exit(failed ? 1 : 0);

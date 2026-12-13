@@ -1,6 +1,6 @@
 {
   "name": "powerweave-card",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "A lightweight Home Assistant power flow card with unlimited consumers",
   "license": "MIT",
   "private": true,

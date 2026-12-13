@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { normalize } from '../src/config';
 import { dayPath } from '../src/lazy/focus';
 import { LIMITS, pickLayout } from '../src/mode';
-import { styles } from '../src/styles';
+import { curve, styles } from '../src/styles';
 import type { CardConfig } from '../src/types';
 import { example, exampleStates, hassOf, mount, power, texts } from './helpers';
 
@@ -363,6 +363,36 @@ describe('lightness', () => {
     expect(css).toMatch(/tabular-nums/);
     // No nesting: every "&" would be one.
     expect(css).not.toContain('&');
+  });
+
+  it('moves each particle with a single animation that the compositor can run', () => {
+    const css = String(styles);
+    // One animation on the element; none on the dot inside it.
+    expect(css).toMatch(/\.pt\s*\{[^}]*animation:\s*px /);
+    expect(css).not.toMatch(/::(before|after)\s*\{[^}]*animation(-name)?\s*:\s*p[xy]\b/);
+    for (const name of ['px', 'py']) {
+      const body = css.slice(css.indexOf(`@keyframes ${name}{`));
+      const frames = body.slice(0, body.indexOf('}}') + 1).match(/[\d.]+%\{/g)!;
+      expect(frames).toHaveLength(21);
+      expect(frames[0]).toBe('0%{');
+      expect(frames[20]).toBe('100%{');
+    }
+    expect(css).toContain('0%{transform:translate(calc(var(--dx)*0),calc(var(--dy)*0));opacity:0}');
+    expect(css).toContain(
+      '50%{transform:translate(calc(var(--dx)*0.5),calc(var(--dy)*0.5));opacity:1}',
+    );
+  });
+
+  it('follows the flow curve', () => {
+    expect(curve(0)).toBeCloseTo(0, 5);
+    expect(curve(1)).toBeCloseTo(1, 5);
+    expect(curve(0.5)).toBeCloseTo(0.5, 5);
+    // Flat at both ends, steep in the middle, symmetric and always rising.
+    expect(curve(0.1)).toBeLessThan(0.05);
+    for (let i = 1; i <= 20; i++) {
+      expect(curve(i / 20)).toBeGreaterThan(curve((i - 1) / 20));
+      expect(curve(i / 20) + curve(1 - i / 20)).toBeCloseTo(1, 4);
+    }
   });
 
   it('goes lite on its own on slow devices and when asked', async () => {

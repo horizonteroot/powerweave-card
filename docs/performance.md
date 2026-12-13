@@ -6,7 +6,7 @@ light, how it is measured and what to tune on a slow device.
 
 ## Results
 
-Measured on version 0.2.0.
+Measured on version 0.2.1.
 
 ### Size
 
@@ -30,7 +30,7 @@ is too heavy or too new (filters, blur, `color-mix()`, `oklch()`, `:has()`, web 
 | ------------------------------------------------------------------------ | -------- |
 | Worst case: wide in a panel view, 40 consumers unfolded, every effect on | 295      |
 | Wide, the demo (13 consumers, 10 rows), particles on                     | 204      |
-| Compact 400 × 376, particles on                                          | 139      |
+| Compact 400 × 376, particles on                                          | 147      |
 | Mini                                                                     | 32       |
 | Tile                                                                     | 7        |
 
@@ -74,26 +74,53 @@ There are two passes:
 The figures below are from the **full pass**, in headless Chrome on an Apple M-series
 laptop slowed down four times.
 
-| Layout             | Mode   | Tasks over 50 ms | Script | Main thread | Memory drift | Frames per second |
-| ------------------ | ------ | ---------------- | ------ | ----------- | ------------ | ----------------- |
-| Wide, 1200 px      | full   | 0                | 0.23 % | 12.71 %     | +0.06 MB     | 59.9              |
-| Wide, 1200 px      | lite   | 0                | 0.10 % | 0.65 %      | +0.05 MB     | 60.0              |
-| Wide, 1200 px      | hidden | 0                | 0.02 % | 0.07 %      | +0.03 MB     | —                 |
-| Compact, 400 × 376 | full   | 0                | 0.21 % | 10.92 %     | +0.07 MB     | 60.0              |
-| Compact, 400 × 376 | lite   | 0                | 0.10 % | 0.68 %      | +0.06 MB     | 60.0              |
-| Compact, 400 × 376 | hidden | 0                | 0.02 % | 0.07 %      | +0.03 MB     | —                 |
-| Mini, 400 × 184    | full   | 0                | 0.09 % | 0.54 %      | +0.09 MB     | 60.0              |
-| Mini, 400 × 184    | lite   | 0                | 0.09 % | 0.58 %      | +0.09 MB     | 60.0              |
-| Mini, 400 × 184    | hidden | 0                | 0.02 % | 0.06 %      | +0.07 MB     | —                 |
+| Layout             | Mode   | Tasks over 50 ms | Main thread | Script | Style and layout | Paint and the rest | Memory drift | Frames per second |
+| ------------------ | ------ | ---------------- | ----------- | ------ | ---------------- | ------------------ | ------------ | ----------------- |
+| Wide, 1200 px      | full   | 0                | 6.14 %      | 0.19 % | 2.86 %           | 3.09 %             | +0.06 MB     | 60.0              |
+| Wide, 1200 px      | lite   | 0                | 0.76 %      | 0.11 % | 0.11 %           | 0.54 %             | +0.05 MB     | 60.0              |
+| Wide, 1200 px      | hidden | 0                | 0.08 %      | 0.03 % | 0.00 %           | 0.05 %             | +0.03 MB     | —                 |
+| Compact, 400 × 376 | full   | 0                | 4.86 %      | 0.20 % | 2.25 %           | 2.41 %             | +0.07 MB     | 60.0              |
+| Compact, 400 × 376 | lite   | 0                | 0.70 %      | 0.14 % | 0.08 %           | 0.48 %             | +0.06 MB     | 60.0              |
+| Compact, 400 × 376 | hidden | 0                | 0.06 %      | 0.02 % | 0.00 %           | 0.05 %             | +0.03 MB     | —                 |
+| Mini, 400 × 184    | full   | 0                | 0.58 %      | 0.11 % | 0.05 %           | 0.42 %             | +0.04 MB     | 60.0              |
+| Mini, 400 × 184    | lite   | 0                | 0.52 %      | 0.08 % | 0.03 %           | 0.40 %             | +0.04 MB     | 60.0              |
+| Mini, 400 × 184    | hidden | 0                | 0.06 %      | 0.02 % | 0.00 %           | 0.04 %             | +0.03 MB     | —                 |
 
-Limits: no task over 50 ms after loading, script at most 2 % of the time, memory within
-±2 MB (with a forced collection before each reading), at least 55 frames per second
-with particles, and at most 1 % of main-thread time while hidden.
+"Main thread" is everything the browser does on its main thread. It is split into the
+card's script, style recalculation and layout, and the rest: painting, compositing and
+the fixed cost of producing each frame.
 
-"Main thread" is everything the browser does on its main thread, including style and
-paint. The test browser has no GPU, so there the moving dots are drawn on the main
-thread; on a device with a GPU they are handed to the compositor. With the card out of
-view nothing is left running: no timers, no animation frames and paused animations.
+Limits, which fail the test: no task over 50 ms after loading, script at most 2 % of
+the time, memory within ±2 MB (with a forced collection before each reading), at least
+55 frames per second with particles, at most 1 % of main-thread time while hidden, at
+most 25 % in the compact layout in full mode, and at most 15 % in the compact and mini
+layouts in lite mode. Over 35 % in the wide layout in full mode the test prints a
+warning without failing. With the card out of view nothing is left running: no timers,
+no animation frames and paused animations.
+
+#### Particles in 0.2.1
+
+In 0.2.0 a particle was an element sliding along one axis with a dot inside it sliding
+along the other. Both were transform animations, but the browser does not hand that
+pair to the compositor: it recalculated styles on the main thread on every frame, which
+was more than half of the main-thread time with particles on. Since 0.2.1 a particle is
+one element with one transform animation whose keyframes are 20 straight pieces of the
+flow curve, which the compositor runs on its own. The dots, their number, their speed
+and their path are the same.
+
+Full pass, main thread, before and after:
+
+| Layout and mode | 0.2.0   | 0.2.1  |
+| --------------- | ------- | ------ |
+| Wide, full      | 12.37 % | 6.14 % |
+| Compact, full   | 10.12 % | 4.86 % |
+
+The alternatives measured on 0.2.0 in the wide layout, in shorter runs (about 13 %
+with nothing changed): stepping the animation at 30 frames per second, 12.5 %; one dot
+per flow instead of two, 8.3 %; dots only on the three source flows, 6.5 %; one
+animation per dot, keeping every dot, 4.6 to 6.8 %. The last one costs the least and is
+the only one that changes nothing on screen. What is left in full mode is mostly the
+0.3 s transition of the figures after each update.
 
 No effect had to be removed to meet these limits. Three were reduced to meet the limit
 of 300 elements: sparklines are a clipped background instead of an SVG element per row,
@@ -129,10 +156,10 @@ of those changes, which includes a row changing place after the sorting hysteres
 normal update writes only what changed: a text, a flow width, an animation speed. Each
 written value is remembered, so a value that did not change costs no DOM access.
 
-**Only transform and opacity move.** A particle is one element that slides along one
-axis while its dot slides along the other with an easing that is exactly the shape of
-the flow curve, so the dot follows the line using nothing but two transforms. The speed
-is a CSS variable that takes one of twelve steps, so it changes rarely. There are no
+**Only transform and opacity move.** A particle is one element with a single transform
+animation: 20 keyframes that follow the flow curve, shared by every flow and scaled by
+two CSS variables, so the compositor moves it without the main thread. The speed is a
+CSS variable that takes one of twelve steps, so it changes rarely. There are no
 filters, blurs, glows or animated shadows, and `will-change` is never left switched on.
 The only script that runs on animation frames is the short transition between two
 values (`smoothing`, 300 ms by default), and only while the card is visible and not in

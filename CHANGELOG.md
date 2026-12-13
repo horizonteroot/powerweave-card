@@ -6,10 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-13
+
 ### Changed
 
+- The performance test reports the main-thread time of each case split into script,
+  style and layout, and the rest. It now fails over 25 % in the compact layout in full
+  mode and over 15 % in the compact and mini layouts in lite mode, and warns over 35 %
+  in the wide layout in full mode.
 - The performance test has a `--quick` flag for a short local pass. CI always runs the
   full pass, with an explicit time limit.
+
+### Fixed
+
+- Particles made the browser recalculate styles on every frame. Each one is now a
+  single transform animation that runs on the compositor, which cuts the main-thread
+  time with particles on to less than half. They look and move as before.
+
+### When updating
+
+- Nothing to change.
 
 ## [0.2.0] - 2026-12-13
 
@@ -115,5 +131,6 @@ All notable changes to this project are documented here. The format follows
   [migration guide](README.md#migrating-from-power-flow-card-plus).
 
 [Unreleased]: https://github.com/horizonteroot/powerweave-card/compare/main...HEAD
-[0.2.0]: https://github.com/horizonteroot/powerweave-card/commits/main
+[0.2.1]: https://github.com/horizonteroot/powerweave-card/commits/main
+[0.2.0]: https://github.com/horizonteroot/powerweave-card/commit/3b9ab1b
 [0.1.0]: https://github.com/horizonteroot/powerweave-card/commit/f680a42
