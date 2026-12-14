@@ -7,6 +7,8 @@ export interface Day {
   ids: string[];
   /** One array of 288 slots per id; NaN where there is no data. */
   data: Float32Array[];
+  /** Ids that have no statistics today, so their energy cannot be integrated. */
+  none: string[];
 }
 
 /** What the card hands to the time machine chunk. */
@@ -28,13 +30,25 @@ export interface TimeMachine {
   destroy(): void;
 }
 
-/** Totals of the day, from the 5-minute history. Energies in kWh. */
+/** What the card integrates from the 5-minute power history of a day. */
+export interface Base {
+  /** Energy each source delivered, and took (export or charge), in kWh. */
+  pos: number[];
+  neg: number[];
+  home: number;
+  /** Cost of the imports and income of the exports. */
+  buy: number;
+  sell: number;
+  saved: number;
+}
+
+/** Totals of the day. Energies in kWh; NaN where there is no data. */
 export interface Totals {
   solar: number;
   imp: number;
   exp: number;
   home: number;
-  /** Energy covered by solar and battery. */
+  /** Solar production that was not exported. */
   self: number;
   cost: number;
   saved: number;

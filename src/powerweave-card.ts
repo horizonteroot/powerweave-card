@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, svg, type TemplateResult } from 'lit';
 import { runAction } from './actions';
 import { DEFAULTS, normalize } from './config';
-import type { Day, FocusApi, Overlay, TimeApi, TimeMachine, Totals } from './lazy/api';
+import type { Base, Day, FocusApi, Overlay, TimeApi, TimeMachine, Totals } from './lazy/api';
 import { layout, type Box, type Layout } from './layout';
 import { localize } from './localize';
 import { LONG_FRAME, nextLevel, SLICES, sustained, THIN, WARMUP, WINDOW, type Level } from './auto';
@@ -631,8 +631,8 @@ export class PowerWeaveCard extends LitElement {
     }
   }
 
-  /** Energy and money totals of a day, integrated from its 5-minute history. */
-  private _totals(day: Day): Totals {
+  /** Energy and money of a day, integrated from its 5-minute power history. */
+  private _totals(day: Day): Base {
     const cfg = this._cfg!;
     const states = this._hass!.states;
     const buys = this._dayMap.get(cfg.price_entity ?? '');
@@ -640,7 +640,14 @@ export class PowerWeaveCard extends LitElement {
     const buyNow = price(states[cfg.price_entity ?? '']) || 0;
     const sellNow = price(states[cfg.export_price_entity ?? '']) || 0;
     const keep = this._scrubAt;
-    const total: Totals = { solar: 0, imp: 0, exp: 0, home: 0, self: 0, cost: 0, saved: 0 };
+    const total: Base = {
+      pos: cfg.sources.map(() => 0),
+      neg: cfg.sources.map(() => 0),
+      home: 0,
+      buy: 0,
+      sell: 0,
+      saved: 0,
+    };
     const hours = SLOT / 3600000 / 1000;
     for (let i = 0; i < day.n; i++) {
       this._scrubAt = i;
@@ -648,18 +655,24 @@ export class PowerWeaveCard extends LitElement {
       const buy = buys && buys[i] === buys[i] ? buys[i] : buyNow;
       const sell = sells && sells[i] === sells[i] ? sells[i] : sellNow;
       const self = model.home * model.self;
-      cfg.sources.forEach((source, k) => {
-        if (source.type === 'solar') total.solar += nz(model.src[k]) * hours;
+      model.src.forEach((power, k) => {
+        total.pos[k] += nz(power) * hours;
+        total.neg[k] += nz(-power) * hours;
       });
-      total.imp += model.imp * hours;
-      total.exp += model.exp * hours;
       total.home += model.home * hours;
-      total.self += self * hours;
-      total.cost += (model.imp * buy - model.exp * sell) * hours;
+      total.buy += model.imp * buy * hours;
+      total.sell += model.exp * sell * hours;
       total.saved += self * buy * hours;
     }
     this._scrubAt = keep;
     return total;
+  }
+
+  /** Totals of the day: energy counters where there are any, integrated power elsewhere. */
+  private async _dayTotals(): Promise<Totals> {
+    const day = await this._loadDay();
+    const data = await import('./lazy/data');
+    return data.totals(this._hass!, this._cfg!, day, this._totals(day), Date.now());
   }
 
   private _loadDay(): Promise<Day> {
@@ -670,7 +683,7 @@ export class PowerWeaveCard extends LitElement {
       for (const id of [cfg.price_entity, cfg.export_price_entity]) if (id) ids.push(id);
       this._dayT = Date.now();
       this._dayP = import('./lazy/data')
-        .then((data) => data.loadDay(hass, ids, cfg.key, Date.now()))
+        .then((data) => data.loadDay(hass, ids, cfg.key, Date.now(), cfg.debug))
         .then((day) => {
           this._day = day;
           this._dayMap = new Map(day.ids.map((id, k) => [id, day.data[k]]));
@@ -718,8 +731,8 @@ export class PowerWeaveCard extends LitElement {
     if (!this._dv.length || !this._hass?.callWS || Date.now() - this._totT < SLOT) return;
     this._totT = Date.now();
     if (Date.now() - this._dayT > SLOT) this._dayP = undefined;
-    this._loadDay().then((day) => {
-      this._tot = this._totals(day);
+    this._dayTotals().then((total) => {
+      this._tot = total;
       this._paintTotals();
     }, noHistory);
   }
@@ -727,15 +740,21 @@ export class PowerWeaveCard extends LitElement {
   private _paintTotals(): void {
     const total = this._tot;
     if (!total || this._dv.length < 5) return;
-    const energy = (value: number) => this._num(value, 1) + ' kWh';
-    const share = total.home > 0 ? Math.round((total.self / total.home) * 100) + ' % · ' : '';
+    // A figure without data is a dash, never a zero.
+    const energy = (value: number) => (value === value ? this._num(value, 1) + ' kWh' : '—');
+    const share =
+      total.home > 0 && total.self === total.self
+        ? Math.round(Math.min(1, total.self / total.home) * 100) + ' % · '
+        : '';
+    const values = [total.solar, total.imp, total.exp, total.self, total.cost];
     [
       energy(total.solar),
       energy(total.imp),
       energy(total.exp),
       share + energy(total.self),
-      this._currency(total.cost),
+      total.cost === total.cost ? this._currency(total.cost) : '—',
     ].forEach((text, i) => (this._dv[i].textContent = text));
+    this._dv[0].closest('.td')!.toggleAttribute('gap', values.some(isNaN));
   }
 
   private _num(value: number, decimals: number): string {
@@ -1077,9 +1096,9 @@ export class PowerWeaveCard extends LitElement {
     if (!cfg.moments || !cfg.confetti || this._lite || reduced || !this._active) return;
     if (!this._hass?.callWS || load<string>(key) === today) return;
     this._dayP = undefined;
-    this._loadDay().then((day) => {
-      const total = this._totals(day);
-      if (total.home <= 0 || total.imp > total.home * 0.005 || !this._card) return;
+    this._dayTotals().then((total) => {
+      // Without data for the home or the grid nobody knows: no confetti.
+      if (!(total.home > 0) || !(total.imp <= total.home * 0.005) || !this._card) return;
       store(key, today);
       return import('./lazy/confetti').then((chunk) => chunk.confetti(this._card!));
     }, noHistory);
@@ -1180,7 +1199,21 @@ export class PowerWeaveCard extends LitElement {
     try {
       const chunk = await import('./lazy/focus');
       const day = this._hass?.callWS ? await this._loadDay().catch(() => undefined) : undefined;
-      const data = day && consumer.entity ? this._dayMap.get(consumer.entity) : undefined;
+      const data =
+        day && consumer.entity && !day.none.includes(consumer.entity)
+          ? this._dayMap.get(consumer.entity)
+          : undefined;
+      // The energy counter of the consumer, when it has one, wins over its power.
+      const meter = consumer.energy_entity;
+      const counted = meter
+        ? (
+            await (
+              await import('./lazy/data')
+            ).readEnergy(this._hass!, [{ id: meter, reset: consumer.energy_reset }], [], Date.now())
+          ).kwh[meter]
+        : data
+          ? 0
+          : NaN;
       let energy = 0;
       let solar = 0;
       const series = new Float32Array(288);
@@ -1204,7 +1237,11 @@ export class PowerWeaveCard extends LitElement {
         from,
         lite: this._lite,
         power: () => this._find(it.id)?.txt ?? this._fmt(nz(this._m?.cons[index] ?? 0)),
-        energy: data ? this._num((energy * SLOT) / 3600000 / 1000, 1) + ' kWh' : '',
+        energy: !day
+          ? ''
+          : counted === counted
+            ? this._num(meter ? counted : (energy * SLOT) / 3600000 / 1000, 1) + ' kWh'
+            : '—',
         solar: data && energy > 0 ? this._t('pct_solar', Math.round((solar / energy) * 100)) : '',
         series,
         control: control
@@ -1676,6 +1713,7 @@ export class PowerWeaveCard extends LitElement {
                 ${['solar', 'imported', 'exported', 'self_short', 'cost_today'].map(
                   (key) => html`<div class="dr">${this._t(key)}<b class="dv">–</b></div>`,
                 )}
+                <p class="tn">${this._t('no_data')}</p>
               </div>`
             : nothing
         }

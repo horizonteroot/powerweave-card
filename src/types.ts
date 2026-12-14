@@ -28,6 +28,10 @@ export interface NodeConfig {
   invert?: boolean;
   tap_action?: ActionConfig;
   hold_action?: ActionConfig;
+  /** Energy counter used for today's totals instead of integrating the power. */
+  energy_entity?: string;
+  /** How the counters of this node are read; "auto" decides from `last_reset`. */
+  energy_reset?: 'auto' | 'daily' | 'cumulative';
 }
 
 export interface SourceConfig extends NodeConfig {
@@ -38,6 +42,10 @@ export interface SourceConfig extends NodeConfig {
   discharge_entity?: string;
   soc_entity?: string;
   forecast_entity?: string;
+  import_energy_entity?: string;
+  export_energy_entity?: string;
+  charge_energy_entity?: string;
+  discharge_energy_entity?: string;
   /** Grid only: binary sensor that is on during a grid outage. */
   outage_entity?: string;
 }

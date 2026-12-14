@@ -13,6 +13,7 @@ Every option can be set from the visual editor; this page is the YAML reference.
 - [Layouts](#layouts)
 - [Origin tracking](#origin-tracking)
 - [Sky, sun and forecast](#sky-sun-and-forecast)
+- [Today totals](#today-totals)
 - [Live money](#live-money)
 - [Time machine](#time-machine)
 - [Sparklines](#sparklines)
@@ -32,18 +33,19 @@ Every option can be set from the visual editor; this page is the YAML reference.
 `sources` is a list of any length. Each entry has a `type`: `solar`, `grid`, `battery`
 or `generator`. Use one entry per solar string to see them separately.
 
-| Option                              | Applies to | What it does                                                                                |
-| ----------------------------------- | ---------- | ------------------------------------------------------------------------------------------- |
-| `type`                              | all        | `solar`, `grid`, `battery` or `generator`. Required.                                        |
-| `entity`                            | all        | Power sensor in W, kW or MW.                                                                |
-| `invert`                            | all        | Flip the sign of `entity`.                                                                  |
-| `import_entity`, `export_entity`    | grid       | Use these instead of `entity` when import and export are separate, always-positive sensors. |
-| `outage_entity`                     | grid       | Binary sensor that is on during a grid outage. See [Moments](#moments).                     |
-| `discharge_entity`, `charge_entity` | battery    | The same for a battery with separate sensors.                                               |
-| `soc_entity`                        | battery    | State of charge, shown under the power.                                                     |
-| `forecast_entity`                   | solar      | Expected power now. See [forecast](#sky-sun-and-forecast).                                  |
-| `name`, `icon`, `color`             | all        | Appearance.                                                                                 |
-| `tap_action`, `hold_action`         | all        | See [Actions](#actions).                                                                    |
+| Option                                        | Applies to | What it does                                                                                |
+| --------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------- |
+| `type`                                        | all        | `solar`, `grid`, `battery` or `generator`. Required.                                        |
+| `entity`                                      | all        | Power sensor in W, kW or MW.                                                                |
+| `invert`                                      | all        | Flip the sign of `entity`.                                                                  |
+| `import_entity`, `export_entity`              | grid       | Use these instead of `entity` when import and export are separate, always-positive sensors. |
+| `outage_entity`                               | grid       | Binary sensor that is on during a grid outage. See [Moments](#moments).                     |
+| `discharge_entity`, `charge_entity`           | battery    | The same for a battery with separate sensors.                                               |
+| `soc_entity`                                  | battery    | State of charge, shown under the power.                                                     |
+| `forecast_entity`                             | solar      | Expected power now. See [forecast](#sky-sun-and-forecast).                                  |
+| `energy_entity` and the other energy counters | all        | Optional counters for today's totals. See [Today totals](#today-totals).                    |
+| `name`, `icon`, `color`                       | all        | Appearance.                                                                                 |
+| `tap_action`, `hold_action`                   | all        | See [Actions](#actions).                                                                    |
 
 **Signs.** A signed grid sensor is read as _positive = import, negative = export_. A
 signed battery sensor is read as _positive = discharging, negative = charging_. If yours
@@ -69,11 +71,12 @@ the other way and the grid flow takes the theme's "return to grid" colour.
 
 ## Home
 
-| Option                      | What it does                                              |
-| --------------------------- | --------------------------------------------------------- |
-| `entity`                    | Sensor with the total consumption of the house. Optional. |
-| `name`, `icon`, `color`     | Appearance.                                               |
-| `tap_action`, `hold_action` | See [Actions](#actions).                                  |
+| Option                          | What it does                                                             |
+| ------------------------------- | ------------------------------------------------------------------------ |
+| `entity`                        | Sensor with the total consumption of the house. Optional.                |
+| `energy_entity`, `energy_reset` | Optional energy counter of the house. See [Today totals](#today-totals). |
+| `name`, `icon`, `color`         | Appearance.                                                              |
+| `tap_action`, `hold_action`     | See [Actions](#actions).                                                 |
 
 Without `entity`, or while it is unavailable, home power is calculated as the balance of
 the sources: everything they deliver minus what is exported or stored.
@@ -86,18 +89,19 @@ battery.
 
 `consumers` is a list of any length.
 
-| Option                      | What it does                                                                                                          |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `entity`                    | Power sensor in W, kW or MW. Required.                                                                                |
-| `name`, `icon`, `color`     | Appearance. The name defaults to the entity's friendly name.                                                          |
-| `group`                     | `id` of the [group](#groups) the consumer belongs to.                                                                 |
-| `secondary_entity`          | Any entity shown under the name (after the power in the horizontal compact layout): a temperature, a state of charge… |
-| `control_entity`            | A switch, input boolean or button. See [Controls](#controls).                                                         |
-| `control_confirm`           | Ask before switching.                                                                                                 |
-| `threshold`                 | Power (W) above which this consumer pulses. See [Moments](#moments).                                                  |
-| `solar_first`               | With `origin_model: priority`, this consumer takes solar power first.                                                 |
-| `invert`                    | Flip the sign of the sensor.                                                                                          |
-| `tap_action`, `hold_action` | See [Actions](#actions).                                                                                              |
+| Option                          | What it does                                                                                                          |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `entity`                        | Power sensor in W, kW or MW. Required.                                                                                |
+| `energy_entity`, `energy_reset` | Optional energy counter, used for today's energy in the [focus view](#focus-view). See [Today totals](#today-totals). |
+| `name`, `icon`, `color`         | Appearance. The name defaults to the entity's friendly name.                                                          |
+| `group`                         | `id` of the [group](#groups) the consumer belongs to.                                                                 |
+| `secondary_entity`              | Any entity shown under the name (after the power in the horizontal compact layout): a temperature, a state of charge… |
+| `control_entity`                | A switch, input boolean or button. See [Controls](#controls).                                                         |
+| `control_confirm`               | Ask before switching.                                                                                                 |
+| `threshold`                     | Power (W) above which this consumer pulses. See [Moments](#moments).                                                  |
+| `solar_first`                   | With `origin_model: priority`, this consumer takes solar power first.                                                 |
+| `invert`                        | Flip the sign of the sensor.                                                                                          |
+| `tap_action`, `hold_action`     | See [Actions](#actions).                                                                                              |
 
 A consumer whose entity is missing or unavailable stays in the list, dimmed and marked
 "Unavailable", and counts as 0 W.
@@ -200,6 +204,107 @@ such as the "power now" sensors of Solcast or Forecast.Solar. The source then sh
 "Forecast 3.2 kW", and the [time machine](#time-machine) draws the forecast of the day as
 a dashed line next to the real production.
 
+## Today totals
+
+The "Today" column of the wide layout in a panel view, and the "Today" view of the
+vertical compact layout, show the solar production, the energy imported and exported,
+the self-consumption and the cost of the day so far.
+
+By default the card works these out from the power sensors: it adds up the 5-minute
+mean power that Home Assistant keeps in its statistics. That has two limits:
+
+- **It needs statistics.** Home Assistant only keeps statistics for sensors that have a
+  `state_class`. A power sensor without one, typically a template sensor, has no history
+  to add up. The card then shows "—" on the rows that depend on it, with the note "No
+  data: add energy_entity or state_class: measurement", instead of a zero that looks
+  real.
+- **It is an estimate.** A sum of 5-minute means is not what a meter counts: short peaks
+  are averaged, gaps while a sensor was unavailable count as nothing, and a signed grid
+  sensor that crosses zero inside a slot loses the part that cancels out. On a real day
+  the card added up 15.8 kWh imported where the daily meter read 17.04 kWh.
+
+If you have energy counters, give them to the card and it uses them instead. They are
+the same figures as the Energy dashboard and your utility meters.
+
+| Option                                            | Where            | What it counts                                             |
+| ------------------------------------------------- | ---------------- | ---------------------------------------------------------- |
+| `energy_entity`                                   | solar, generator | Energy produced.                                           |
+| `import_energy_entity`, `export_energy_entity`    | grid             | Energy imported from and exported to the grid.             |
+| `discharge_energy_entity`, `charge_energy_entity` | battery          | Energy delivered and taken by the battery.                 |
+| `energy_entity`                                   | `home`           | Energy used by the house.                                  |
+| `energy_entity`                                   | each consumer    | Energy used by it, shown in the [focus view](#focus-view). |
+| `energy_reset`                                    | all of the above | `auto` (default), `daily` or `cumulative`. See below.      |
+
+Every one is optional and independent: a figure with a counter uses it, and a figure
+without one keeps adding up its power sensor. Counters in Wh, kWh or MWh are accepted.
+On a grid or a battery source, a plain `energy_entity` is read as the imported or
+discharged energy.
+
+Two kinds of counter work:
+
+- **Daily** — it goes back to zero at midnight, like a daily `utility_meter`. The value
+  of the day is simply its current state, so it needs no statistics.
+- **Cumulative** — it only grows (`state_class: total_increasing` or `total`), like the
+  lifetime counter of a meter or an inverter. The value of the day is its change since
+  midnight: the hourly changes from the long-term statistics plus the stretch since the
+  last statistic, taken from the current state. It needs a `state_class`.
+
+With `energy_reset: auto` the card reads a counter as daily when its `last_reset`
+attribute is from today, which is what a daily `utility_meter` has, and as cumulative
+otherwise. A counter that resets every day but has no `last_reset` is still counted
+right as cumulative as long as it has `state_class: total_increasing`. Set
+`energy_reset: daily` or `energy_reset: cumulative` on the source, home or consumer
+only when the card cannot tell, for example a daily template sensor with neither
+`last_reset` nor `state_class`. The option applies to every counter of that entry.
+
+A daily `utility_meter` for each figure:
+
+```yaml
+sources:
+  - type: solar
+    entity: sensor.pv_power
+    energy_entity: sensor.pv_energy_today
+  - type: grid
+    entity: sensor.grid_power
+    import_energy_entity: sensor.grid_import_energy_today
+    export_energy_entity: sensor.grid_export_energy_today
+home:
+  entity: sensor.home_power
+  energy_entity: sensor.home_energy_today
+```
+
+The cumulative counters of the meter and the inverter, with no helper in between:
+
+```yaml
+sources:
+  - type: solar
+    entity: sensor.pv_power
+    energy_entity: sensor.pv_total_energy # total_increasing
+  - type: grid
+    entity: sensor.grid_power
+    import_energy_entity: sensor.grid_import_total_energy
+    export_energy_entity: sensor.grid_export_total_energy
+```
+
+How the rows are worked out:
+
+- **Self-consumption** is the solar production minus the exported energy, never below
+  zero. The percentage in front of it is its share of the home consumption.
+- **Home**, when it has neither a counter nor a power sensor, is the balance of the
+  sources: solar and generator, plus import, minus export, plus battery discharge, minus
+  charge.
+- **Cost**, with `price_entity` and an import counter that has statistics, is the
+  energy imported in each hour times the mean price of that hour, from the hourly
+  statistics of the price; the hour in course uses the current price. The exported
+  energy is paid the same way with `export_price_entity` and an export counter. Without
+  counters the cost stays as before: 5-minute power times the 5-minute price.
+- A row whose source has neither a counter nor statistics shows "—", and so do the
+  self-consumption and the cost that depend on it.
+
+With [`debug: true`](#performance-mode) the browser console lists the entities that
+have no statistics. The visual editor also marks every power entity without
+`state_class`.
+
 ## Live money
 
 Set `price_entity` to a sensor with the price you pay per kWh (prices per MWh are
@@ -213,7 +318,7 @@ Two chips appear in the header:
   battery since midnight.
 
 The compact layout keeps only the cost chip. The "Today" column and view add the cost
-of the day so far.
+of the day so far; see [Today totals](#today-totals) for how it is worked out.
 
 The saving is added up in the browser and kept in its local storage. On a new device,
 after midnight or after the dashboard has been closed for more than ten minutes, it is
@@ -264,7 +369,9 @@ consumers:
 
 The focus view shows one consumer in detail: its power now, the energy it has used
 today, how much of that was solar, its day as a chart, its control and a button for
-more-info. It grows out of the row and closes with a tap outside or Escape.
+more-info. It grows out of the row and closes with a tap outside or Escape. Today's
+energy comes from the consumer's `energy_entity` when it has one, and from its power
+statistics otherwise; without either it shows "—".
 
 Open it by setting `focus: true` on the card, which makes it the tap action of every
 consumer that has none of its own, or per consumer:

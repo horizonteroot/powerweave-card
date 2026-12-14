@@ -18,6 +18,8 @@ interface Field {
   name: string;
   selector: Obj;
   required?: boolean;
+  /** The power entity chosen in this field has no state_class. */
+  warn?: boolean;
 }
 
 const LANGS: Record<string, Record<string, string>> = { en, es };
@@ -25,6 +27,7 @@ const POWER = { entity: { filter: { domain: 'sensor', device_class: 'power' } } 
 const sensor = (device_class: string) => ({
   entity: { filter: { domain: 'sensor', device_class } },
 });
+const ENERGY = sensor('energy');
 const ANY = { entity: {} };
 const TEXT = { text: {} };
 const BOOL = { boolean: {} };
@@ -58,6 +61,8 @@ const THUMBS: [string, string, string][] = [
   ['mini', '12 × 3', 'M6 9h9v5H6zM19 9h9v5h-9zM32 9h9v5h-9zM6 18h36v1.5H6zM6 22h24v1.5H6z'],
   ['tile', '4 × 2', 'M14 9h20v12H14zM18 13h6v4h-6z'],
 ];
+/** Fields that hold a power entity whose statistics feed today's totals. */
+const POWER_FIELDS = /^(entity|(import|export|charge|discharge)_entity)$/;
 const LOOK = [field('name', TEXT), field('icon', { icon: {} }), field('color', TEXT)];
 const ACTIONS = [field('tap_action', ACTION), field('hold_action', ACTION)];
 
@@ -196,6 +201,7 @@ export function define(lit: LitDeps, defaults: Options): void {
 
     private _helper = (schema: Field): string | undefined => {
       let text = this._t('h.' + schema.name);
+      if (schema.warn) text = '⚠ ' + this._t('no_state_class') + ' ' + text;
       // The level in effect on this device, as the last card on screen reported it.
       const now = (window as any).powerweaveLevel;
       if (schema.name === 'performance_mode' && now)
@@ -256,6 +262,21 @@ export function define(lit: LitDeps, defaults: Options): void {
       this._setList(key, items);
     }
 
+    /** Marks the power fields whose entity has no state_class, so no statistics. */
+    private _warn(item: Obj, fields: Field[]): Field[] {
+      return fields.map((entry) => {
+        const state = POWER_FIELDS.test(entry.name)
+          ? this.hass?.states[item[entry.name]]
+          : undefined;
+        return state && !state.attributes.state_class ? { ...entry, warn: true } : entry;
+      });
+    }
+
+    /** Each energy counter sits next to its power entity; then how they are read. */
+    private _reset(): Field {
+      return this._select('energy_reset', ['auto', 'daily', 'cumulative']);
+    }
+
     private _schema(key: ListKey, item: Obj): Field[] {
       if (key === 'sources') {
         const fields = [this._select('type', ['solar', 'grid', 'battery', 'generator'])];
@@ -264,22 +285,31 @@ export function define(lit: LitDeps, defaults: Options): void {
         if (item.type === 'grid')
           fields.push(
             field('import_entity', POWER),
+            field('import_energy_entity', ENERGY),
             field('export_entity', POWER),
+            field('export_energy_entity', ENERGY),
+            this._reset(),
             field('outage_entity', { entity: { filter: { domain: 'binary_sensor' } } }),
           );
-        if (item.type === 'battery')
+        else if (item.type === 'battery')
           fields.push(
             field('discharge_entity', POWER),
+            field('discharge_energy_entity', ENERGY),
             field('charge_entity', POWER),
+            field('charge_energy_entity', ENERGY),
+            this._reset(),
             field('soc_entity', sensor('battery')),
           );
+        else fields.push(field('energy_entity', ENERGY), this._reset());
         if (item.type === 'solar') fields.push(field('forecast_entity', POWER));
-        return [...fields, ...LOOK, field('invert', BOOL), ...ACTIONS];
+        return this._warn(item, [...fields, ...LOOK, field('invert', BOOL), ...ACTIONS]);
       }
       if (key === 'consumers') {
         const groups = this._items('groups').map((g) => ({ value: g.id, label: g.name ?? g.id }));
-        return [
+        return this._warn(item, [
           field('entity', POWER, true),
+          field('energy_entity', ENERGY),
+          this._reset(),
           ...LOOK,
           field('group', { select: { mode: 'dropdown', custom_value: true, options: groups } }),
           field('secondary_entity', ANY),
@@ -289,7 +319,7 @@ export function define(lit: LitDeps, defaults: Options): void {
           field('solar_first', BOOL),
           field('invert', BOOL),
           ...ACTIONS,
-        ];
+        ]);
       }
       if (key === 'groups') return [field('id', TEXT, true), ...LOOK, field('collapsed', BOOL)];
       return [
@@ -430,8 +460,16 @@ export function define(lit: LitDeps, defaults: Options): void {
         ${panel('sources', this._list('sources', { type: 'solar' }), true)}
         ${panel(
           'home',
-          this._form(config.home ?? {}, [field('entity', POWER), ...LOOK, ...ACTIONS], (home) =>
-            this._fire({ ...config, home }),
+          this._form(
+            config.home ?? {},
+            this._warn(config.home ?? {}, [
+              field('entity', POWER),
+              field('energy_entity', ENERGY),
+              this._reset(),
+              ...LOOK,
+              ...ACTIONS,
+            ]),
+            (home) => this._fire({ ...config, home }),
           ),
         )}
         ${panel('consumers', this._list('consumers', {}), true)}

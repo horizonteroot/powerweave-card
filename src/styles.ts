@@ -506,6 +506,15 @@ export const styles = css`
     font-size: 15px;
     color: var(--primary-text-color);
   }
+  .tn {
+    display: none;
+    margin: 8px 0 0;
+    font-size: 11px;
+    color: var(--secondary-text-color);
+  }
+  .td[gap] .tn {
+    display: block;
+  }
   .th {
     margin: 0 0 4px;
     font-size: 12px;

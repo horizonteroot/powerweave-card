@@ -163,5 +163,20 @@
   "l.performance_mode": "Modo de rendimiento",
   "h.performance_mode": "Automático empieza con todos los efectos y mide la fluidez con que dibuja el dispositivo: con tirones sostenidos baja a reducido, y a ligero si los tirones siguen. Con movimiento reducido o ahorro de datos pasa directamente a ligero. Reducido tiene la mitad de partículas, solo en los flujos mayores. Ligero no tiene partículas, cifras animadas ni momentos.",
   "l.debug": "Mensajes de depuración",
-  "h.debug": "Escribe en la consola del navegador el nivel de rendimiento efectivo, por qué se eligió y el user agent del navegador."
+  "h.debug": "Escribe en la consola del navegador el nivel de rendimiento efectivo, por qué se eligió y el user agent del navegador.",
+  "daily": "Diario (se pone a cero a medianoche)",
+  "cumulative": "Acumulado (nunca se pone a cero)",
+  "no_state_class": "Este sensor no tiene state_class, así que Home Assistant no guarda sus estadísticas y «Hoy» muestra «—». Añade una entidad de energía o state_class: measurement.",
+  "l.energy_entity": "Entidad de energía",
+  "h.energy_entity": "Contador de energía opcional en Wh, kWh o MWh. «Hoy» lo usa en lugar de integrar la potencia, y así coincide con tus contadores. En una fuente es la energía producida.",
+  "l.import_energy_entity": "Entidad de energía importada",
+  "h.import_energy_entity": "Contador opcional de la energía importada de la red. Se usa para «Importado» y, con una entidad de precio, para el coste del día.",
+  "l.export_energy_entity": "Entidad de energía exportada",
+  "h.export_energy_entity": "Contador opcional de la energía exportada a la red. Se usa para «Exportado» y para el autoconsumo.",
+  "l.discharge_energy_entity": "Entidad de energía descargada",
+  "h.discharge_energy_entity": "Contador opcional de la energía que ha entregado la batería.",
+  "l.charge_energy_entity": "Entidad de energía cargada",
+  "h.charge_energy_entity": "Contador opcional de la energía que ha absorbido la batería.",
+  "l.energy_reset": "Tipo de contador de energía",
+  "h.energy_reset": "Diario: el contador vuelve a cero a medianoche y su estado es la energía de hoy. Acumulado: la energía de hoy es el cambio desde medianoche, según las estadísticas. Automático lo lee como diario si su last_reset es de hoy."
 }

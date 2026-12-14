@@ -40,5 +40,6 @@
   "control": "Switch",
   "confirm": "Switch {0}?",
   "energy_today": "Today",
-  "more_info": "More info"
+  "more_info": "More info",
+  "no_data": "No data: add energy_entity or state_class: measurement"
 }

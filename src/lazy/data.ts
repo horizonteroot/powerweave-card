@@ -1,5 +1,8 @@
 import type { Hass } from '../types';
 import type { Day } from './api';
+import { report } from './energy';
+
+export { readEnergy, totals } from './energy';
 
 const SLOT = 300000;
 const SLOTS = 288;
@@ -88,7 +91,13 @@ export function resample(rows: StatRow[], start: number, into: Float32Array): vo
  * Loads today's 5-minute mean power of every entity with a single statistics call.
  * Slots already cached (in memory or IndexedDB) are not requested again.
  */
-export async function loadDay(hass: Hass, all: string[], key: string, now: number): Promise<Day> {
+export async function loadDay(
+  hass: Hass,
+  all: string[],
+  key: string,
+  now: number,
+  debug = false,
+): Promise<Day> {
   const ids = all.slice(0, MAX_IDS);
   const midnight = new Date(now);
   midnight.setHours(0, 0, 0, 0);
@@ -98,10 +107,10 @@ export async function loadDay(hass: Hass, all: string[], key: string, now: numbe
   if (!day) {
     const cached = await patient(read(cacheKey));
     if (cached && cached.ids.join() === ids.join())
-      day = { start, n: cached.n, ids, data: cached.data };
+      day = { start, n: cached.n, ids, data: cached.data, none: [] };
   }
   if (!day || day.ids.join() !== ids.join())
-    day = { start, n: 0, ids, data: ids.map(() => new Float32Array(SLOTS).fill(NaN)) };
+    day = { start, n: 0, ids, data: ids.map(() => new Float32Array(SLOTS).fill(NaN)), none: [] };
 
   const from = Math.max(0, day.n - 1);
   const stats = await hass.callWS!<Record<string, StatRow[]>>({
@@ -115,6 +124,15 @@ export async function loadDay(hass: Hass, all: string[], key: string, now: numbe
   });
   ids.forEach((id, k) => resample(stats[id] ?? [], start, day.data[k]));
   day.n = Math.min(SLOTS, Math.floor((now - start) / SLOT) + 1);
+  // An entity without state_class has no statistics at all. One that has it may
+  // simply not have its first statistic yet in the first minutes of the day.
+  const early = now - start < 3 * SLOT;
+  day.none = ids.filter(
+    (id, k) =>
+      !day.data[k].subarray(0, day.n).some((value) => value === value) &&
+      !(early && hass.states[id]?.attributes?.state_class),
+  );
+  report(debug, day.none);
 
   if (memory.size > KEEP_DAYS) memory.clear();
   memory.set(cacheKey, day);

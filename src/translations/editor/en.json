@@ -163,5 +163,20 @@
   "l.performance_mode": "Performance mode",
   "h.performance_mode": "Automatic starts with every effect and measures how smoothly the device draws: with sustained stutter it goes down to reduced, and to lite if the stutter goes on. Reduced motion or data saving go straight to lite. Reduced has half the particles, only on the larger flows. Lite has no particles, animated figures or moments.",
   "l.debug": "Debug messages",
-  "h.debug": "Writes to the browser console the performance level in effect, why it was chosen and the browser's user agent."
+  "h.debug": "Writes to the browser console the performance level in effect, why it was chosen and the browser's user agent.",
+  "daily": "Daily (resets at midnight)",
+  "cumulative": "Cumulative (never resets)",
+  "no_state_class": "This sensor has no state_class, so Home Assistant keeps no statistics for it and \"Today\" shows \"—\". Add an energy entity or state_class: measurement.",
+  "l.energy_entity": "Energy entity",
+  "h.energy_entity": "Optional energy counter in Wh, kWh or MWh. \"Today\" uses it instead of integrating the power, which matches your meters. On a source it is the energy produced.",
+  "l.import_energy_entity": "Imported energy entity",
+  "h.import_energy_entity": "Optional counter of the energy imported from the grid. Used for \"Imported\" and, with a price entity, for the cost of the day.",
+  "l.export_energy_entity": "Exported energy entity",
+  "h.export_energy_entity": "Optional counter of the energy exported to the grid. Used for \"Exported\" and for self-consumption.",
+  "l.discharge_energy_entity": "Discharged energy entity",
+  "h.discharge_energy_entity": "Optional counter of the energy the battery delivered.",
+  "l.charge_energy_entity": "Charged energy entity",
+  "h.charge_energy_entity": "Optional counter of the energy the battery took.",
+  "l.energy_reset": "Energy counter type",
+  "h.energy_reset": "Daily: the counter goes back to zero at midnight and its state is today's energy. Cumulative: today's energy is the change since midnight, from the statistics. Automatic reads it as daily when its last_reset is today."
 }

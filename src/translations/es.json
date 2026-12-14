@@ -40,5 +40,6 @@
   "control": "Interruptor",
   "confirm": "¿Conmutar {0}?",
   "energy_today": "Hoy",
-  "more_info": "Más información"
+  "more_info": "Más información",
+  "no_data": "Sin datos: añade energy_entity o state_class: measurement"
 }

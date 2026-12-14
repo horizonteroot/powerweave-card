@@ -34,6 +34,8 @@ old wall tablet.
   moon at night. Optional solar forecast next to the solar sources.
 - **Live money.** With a price entity: what the house costs per hour right now, how much
   self-consumption has saved today, and the cost of the day.
+- **Today from your meters.** Give the card your energy counters and the totals of the
+  day match them; without data it shows "—", never a made-up zero.
 - **Time machine.** Today's timeline, striped by the dominant source. Drag it to see the
   flows of any moment, or play the whole day in ten seconds.
 - **Sparklines and controls.** The last hour of every consumer behind its row, and an
@@ -294,6 +296,34 @@ groups:
 | `confetti`                 | `true`         | A short burst at sunset after a day in which the home took nothing from the grid.            |
 | `update_interval`          | `500`          | Minimum time (ms) between two screen updates.                                                |
 | `smoothing`                | `300`          | Length (ms) of the transition between values. `0` turns it off.                              |
+
+### Today totals
+
+The "Today" figures (solar, imported, exported, self-consumption and cost) are added up
+from the 5-minute statistics of the power sensors. That is an estimate, and it needs
+sensors with a `state_class`: without statistics the card shows "—" rather than a zero.
+If you have energy counters, a daily `utility_meter` or a cumulative
+`total_increasing` counter, give them to the card and "Today" matches your meters:
+
+```yaml
+sources:
+  - type: solar
+    entity: sensor.pv_power
+    energy_entity: sensor.pv_energy_today
+  - type: grid
+    entity: sensor.grid_power
+    import_energy_entity: sensor.grid_import_energy_today
+    export_energy_entity: sensor.grid_export_energy_today
+home:
+  entity: sensor.home_power
+  energy_entity: sensor.home_energy_today
+```
+
+Counters are more exact because they count every watt-hour, while a sum of 5-minute
+mean powers smooths peaks, skips gaps and loses what cancels out in a signed sensor.
+Every counter is optional; the figures without one keep using the power sensor. See
+[Today totals](docs/configuration.md#today-totals) for cumulative counters, the battery
+and consumer options and `energy_reset`.
 
 The options of each source, consumer, group and chip, the sign conventions and the way
 origin tracking, money and the time machine work are described in

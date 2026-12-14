@@ -6,6 +6,76 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-14
+
+### Added
+
+- Energy counters for the "Today" totals, all optional: `energy_entity` on solar and
+  generator sources, `import_energy_entity` and `export_energy_entity` on the grid,
+  `discharge_energy_entity` and `charge_energy_entity` on a battery, and `energy_entity`
+  on `home` and on each consumer (used by the focus view). A figure with a counter uses
+  it; the others keep adding up their power sensor. Counters in Wh, kWh and MWh are
+  accepted.
+- Both kinds of counter work. A daily one (reset at midnight, like a daily
+  `utility_meter`) is read from its state. A cumulative one (`total` or
+  `total_increasing`) is read as its change since midnight, from the hourly statistics
+  plus the stretch since the last one. The card tells them apart by `last_reset`;
+  `energy_reset: daily | cumulative` on the source, home or consumer decides when it
+  cannot (default `auto`).
+- The new fields are in the visual editor next to their power entity, and the editor
+  marks every power entity that has no `state_class`.
+- With `debug`, the browser console lists the entities that have no statistics.
+- "Today totals" section in the README and in `docs/configuration.md`.
+
+### Changed
+
+- Self-consumption in "Today" is the solar production minus the exported energy, never
+  below zero. Before, it was the home consumption covered by solar and battery, added
+  up slot by slot.
+- With `price_entity` and an import counter, the cost of the day is the energy imported
+  in each hour times the mean price of that hour. The same goes for the export with
+  `export_price_entity` and an export counter. Without counters it is worked out as
+  before.
+- Without a home entity, the home energy of the day is the balance of the sources using
+  their counters where they have one.
+
+### Fixed
+
+- A power sensor without statistics (no `state_class`, as in many template sensors)
+  made "Today" show 0.0 kWh as if it were a real figure: solar 0.0 kWh and
+  self-consumption 0 % on a day with production. Those rows, and the self-consumption
+  and cost that depend on them, now show "—" with the note "No data: add energy_entity
+  or state_class: measurement". The focus view does the same for a consumer.
+- "Today" did not match the energy meters of the house, because adding up 5-minute mean
+  powers is an estimate (15.8 kWh imported against 17.04 kWh on the daily meter). With
+  energy counters configured the figures are the meters' own.
+- The confetti of a day without the grid is no longer shown when the home or grid data
+  of the day is missing.
+
+### When updating
+
+- Nothing breaks: without the new options the card works as before, except that figures
+  without data show "—" instead of 0.0 kWh.
+- To make "Today" match your meters, add your energy counters next to each power entity,
+  in the editor or in YAML:
+
+  ```yaml
+  sources:
+    - type: solar
+      entity: sensor.pv_power
+      energy_entity: sensor.pv_energy_today
+    - type: grid
+      entity: sensor.grid_power
+      import_energy_entity: sensor.grid_import_energy_today
+      export_energy_entity: sensor.grid_export_energy_today
+  home:
+    entity: sensor.home_power
+    energy_entity: sensor.home_energy_today
+  ```
+
+- If you have no counters, give your template power sensors `state_class: measurement`
+  so Home Assistant keeps statistics for them. They count from the moment you add it.
+
 ## [0.2.3] - 2026-12-13
 
 ### Fixed
@@ -193,7 +263,8 @@ All notable changes to this project are documented here. The format follows
   [migration guide](README.md#migrating-from-power-flow-card-plus).
 
 [Unreleased]: https://github.com/horizonteroot/powerweave-card/compare/main...HEAD
-[0.2.3]: https://github.com/horizonteroot/powerweave-card/commits/main
+[0.2.4]: https://github.com/horizonteroot/powerweave-card/commits/main
+[0.2.3]: https://github.com/horizonteroot/powerweave-card/commit/8ee37b7
 [0.2.2]: https://github.com/horizonteroot/powerweave-card/commit/e574141
 [0.2.1]: https://github.com/horizonteroot/powerweave-card/commit/d06acff
 [0.2.0]: https://github.com/horizonteroot/powerweave-card/commit/3b9ab1b
