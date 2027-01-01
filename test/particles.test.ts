@@ -305,7 +305,7 @@ describe('automatic performance level', () => {
 describe('secondary value in the compact layout', () => {
   it('shows it on the line of the power, only on the rows that have one', async () => {
     const config = example(3, { layout: 'compact', min_power: 0, sort_by_power: false });
-    config.consumers[0].secondary_entity = 'sensor.tank_temperature';
+    config.consumers![0].secondary_entity = 'sensor.tank_temperature';
     const states = {
       ...exampleStates(3),
       'sensor.tank_temperature': { state: '52.4', attributes: { unit_of_measurement: '°C' } },

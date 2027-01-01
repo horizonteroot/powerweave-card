@@ -167,8 +167,8 @@ The button opens the repository in the Marketplace of your own Home Assistant in
 For now PowerWeave is added as a custom repository, which needs an administrator account
 and GitHub connected in the Marketplace.
 
-1. Press the button, confirm that you want to add the repository and press **Download**.
-2. Reload the browser when the download ends.
+1. Press the button, confirm that you want to add the repository and press **Install**.
+2. Reload the browser when the installation ends.
 3. Edit a dashboard, press **Add card** and choose **PowerWeave**.
 
 Without the button: open **Settings > Marketplace > Add from link** and paste
