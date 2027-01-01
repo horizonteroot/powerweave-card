@@ -3,10 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hacs/integration"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg" alt="HACS custom repository"></a>
+  <a href="#installation"><img src="https://img.shields.io/badge/Marketplace-Home%20Assistant-41BDF5.svg" alt="Home Assistant Marketplace"></a>
   <img src="https://img.shields.io/github/package-json/v/horizonteroot/powerweave-card?label=version" alt="Version">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/horizonteroot/powerweave-card" alt="License"></a>
   <a href="https://github.com/horizonteroot/powerweave-card/actions/workflows/ci.yml"><img src="https://github.com/horizonteroot/powerweave-card/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/horizonteroot/powerweave-card/actions/workflows/validate.yml"><img src="https://github.com/horizonteroot/powerweave-card/actions/workflows/validate.yml/badge.svg" alt="Validate"></a>
 </p>
 
 # PowerWeave
@@ -150,27 +151,44 @@ sources: [...]
 consumers: [...]
 ```
 
+## Requirements
+
+Home Assistant 2024.11 or newer.
+
+<!-- ha-marketplace:exclude-start -->
+
 ## Installation
 
-PowerWeave is installed with [HACS](https://hacs.xyz) as a custom repository.
+### Marketplace (Home Assistant 2026.11 or newer)
 
-1. In Home Assistant open **HACS**, then the menu in the top right corner and
-   **Custom repositories**.
+[![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=horizonteroot&repository=powerweave-card&category=plugin)
+
+The button opens the repository in the Marketplace of your own Home Assistant instance.
+For now PowerWeave is added as a custom repository, which needs an administrator account
+and GitHub connected in the Marketplace.
+
+1. Press the button, confirm that you want to add the repository and press **Download**.
+2. Reload the browser when the download ends.
+3. Edit a dashboard, press **Add card** and choose **PowerWeave**.
+
+Without the button: open **Settings > Marketplace > Add from link** and paste
+`https://github.com/horizonteroot/powerweave-card`.
+
+### HACS (Home Assistant before 2026.11)
+
+1. Open **HACS**, then the menu in the top right corner and **Custom repositories**.
 2. Add `https://github.com/horizonteroot/powerweave-card` with the type **Dashboard**.
-3. Find **PowerWeave** in HACS, open it and press **Download**.
-4. Reload the browser when HACS asks for it.
-5. Edit a dashboard, press **Add card** and choose **PowerWeave**.
+3. Find **PowerWeave**, press **Download** and reload the browser.
 
-Home Assistant 2024.11 or newer is required.
+Both the Marketplace and HACS follow the `main` branch.
 
-<details>
-<summary>Manual installation</summary>
+### Manual
 
 Copy **every** file from [`dist/`](dist) to `config/www/powerweave-card/` and add
 `/local/powerweave-card/powerweave-card.js` as a dashboard resource of type _JavaScript
 module_. The other files in `dist/` are loaded on demand and must sit next to it.
 
-</details>
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
@@ -407,8 +425,8 @@ pnpm perf    # every layout on a CPU slowed down four times (needs Chrome or Chr
 pnpm demo    # writes demo/index.html, a playground with simulated data
 ```
 
-`dist/` is committed because HACS installs straight from the `main` branch; CI fails if
-it does not match the sources.
+`dist/` is committed because the Marketplace installs straight from the `main` branch;
+CI fails if it does not match the sources.
 
 ## Credits
 

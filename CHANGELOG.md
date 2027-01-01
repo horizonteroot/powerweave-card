@@ -6,6 +6,34 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.5] - 2027-01-01
+
+Ready for Home Assistant 2027.1 and for the Marketplace. The card was checked against the
+2027.1 beta and needs no change to keep working there.
+
+### Added
+
+- Card picker suggestion: when you add a card from an entity, PowerWeave is offered for a
+  power sensor that it recognises as solar or as the grid (the same rule as the card it
+  proposes when added from the list), with that sensor already set as the source. It is
+  not offered for other power sensors, so it does not show up on every metered plug.
+- Test that feeds the card the way Home Assistant 2027.1 does: a new `hass` object on
+  every state change, with a fixed `states`.
+
+### Changed
+
+- README: installation through the Marketplace (Home Assistant 2026.11 or newer), with
+  HACS for earlier versions, and a Validate badge.
+- The Validate workflow is named "Marketplace validation".
+
+### Fixed
+
+- Nothing in the card itself: no change was needed for Home Assistant 2027.1.
+
+### When updating
+
+- Nothing to configure.
+
 ## [0.2.4] - 2026-12-14
 
 ### Added

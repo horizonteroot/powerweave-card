@@ -230,8 +230,8 @@ export class PowerWeaveCard extends LitElement {
     const power = Object.keys(hass.states).filter(
       (id) => id.startsWith('sensor.') && hass.states[id]!.attributes.device_class === 'power',
     );
-    const solar = power.find((id) => /solar|pv/.test(id));
-    const grid = power.find((id) => /grid/.test(id));
+    const solar = power.find((id) => SOLAR_ID.test(id));
+    const grid = power.find((id) => GRID_ID.test(id));
     const sources: SourceConfig[] = [];
     if (solar) sources.push({ type: 'solar', entity: solar });
     if (grid) sources.push({ type: 'grid', entity: grid });
@@ -1977,6 +1977,29 @@ export class PowerWeaveCard extends LitElement {
   }
 }
 
+/** Entity ids that the stub configuration and the card picker take as solar or grid. */
+const SOLAR_ID = /solar|pv/;
+const GRID_ID = /grid/;
+
+/**
+ * Card picker suggestion: only for a power sensor that the stub configuration would
+ * take as the solar or the grid source, so the card is not offered for every plug.
+ */
+export function suggest(hass: Hass, entityId: string): { config: CardConfig } | null {
+  const entity = entityId.startsWith('sensor.') ? hass.states[entityId] : undefined;
+  if (!entity || entity.attributes.device_class !== 'power') return null;
+  const type = SOLAR_ID.test(entityId) ? 'solar' : GRID_ID.test(entityId) ? 'grid' : undefined;
+  return type
+    ? {
+        config: {
+          type: 'custom:powerweave-card',
+          sources: [{ type, entity: entityId }],
+          consumers: [],
+        },
+      }
+    : null;
+}
+
 if (!customElements.get('powerweave-card')) {
   customElements.define('powerweave-card', PowerWeaveCard);
   const cards = ((window as any).customCards ??= []);
@@ -1986,6 +2009,7 @@ if (!customElements.get('powerweave-card')) {
     description: 'Power flow with unlimited consumers, origin tracking and a time machine',
     preview: true,
     documentationURL: 'https://github.com/horizonteroot/powerweave-card',
+    getEntitySuggestion: suggest,
   });
   console.info(`%c POWERWEAVE %c v${VERSION} `, 'background:#006fff;color:#fff', '');
 }
