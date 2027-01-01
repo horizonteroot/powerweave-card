@@ -287,8 +287,9 @@ that version hands `hass` to a card. No change was needed.
 - First release: nothing to migrate. Coming from power-flow-card-plus, see the
   [migration guide](README.md#migrating-from-power-flow-card-plus).
 
-[Unreleased]: https://github.com/horizonteroot/powerweave-card/compare/main...HEAD
-[0.2.4]: https://github.com/horizonteroot/powerweave-card/commits/main
+[Unreleased]: https://github.com/horizonteroot/powerweave-card/compare/v0.2.5...HEAD
+[0.2.5]: https://github.com/horizonteroot/powerweave-card/releases/tag/v0.2.5
+[0.2.4]: https://github.com/horizonteroot/powerweave-card/commit/e1c42c7
 [0.2.3]: https://github.com/horizonteroot/powerweave-card/commit/8ee37b7
 [0.2.2]: https://github.com/horizonteroot/powerweave-card/commit/e574141
 [0.2.1]: https://github.com/horizonteroot/powerweave-card/commit/d06acff

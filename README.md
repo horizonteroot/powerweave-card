@@ -180,7 +180,7 @@ Without the button: open **Settings > Marketplace > Add from link** and paste
 2. Add `https://github.com/horizonteroot/powerweave-card` with the type **Dashboard**.
 3. Find **PowerWeave**, press **Download** and reload the browser.
 
-Both the Marketplace and HACS follow the `main` branch.
+Both the Marketplace and HACS install the latest release.
 
 ### Manual
 
@@ -425,7 +425,7 @@ pnpm perf    # every layout on a CPU slowed down four times (needs Chrome or Chr
 pnpm demo    # writes demo/index.html, a playground with simulated data
 ```
 
-`dist/` is committed because the Marketplace installs straight from the `main` branch;
+`dist/` is committed because the Marketplace installs it from the tag of each release;
 CI fails if it does not match the sources.
 
 ## Credits
