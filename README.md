@@ -163,22 +163,14 @@ Home Assistant 2024.11 or newer.
 
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=horizonteroot&repository=powerweave-card&category=plugin)
 
-The button opens the repository in the Marketplace of your own Home Assistant instance.
-For now PowerWeave is added as a custom repository, which needs an administrator account
-and GitHub connected in the Marketplace.
-
-1. Press the button, confirm that you want to add the repository and press **Install**.
-2. Reload the browser when the installation ends.
+1. Open **Settings > Marketplace** and search for **PowerWeave**, or press the button above.
+2. Press **Install** and reload the browser when the installation ends.
 3. Edit a dashboard, press **Add card** and choose **PowerWeave**.
-
-Without the button: open **Settings > Marketplace > Add from link** and paste
-`https://github.com/horizonteroot/powerweave-card`.
 
 ### HACS (Home Assistant before 2026.11)
 
-1. Open **HACS**, then the menu in the top right corner and **Custom repositories**.
-2. Add `https://github.com/horizonteroot/powerweave-card` with the type **Dashboard**.
-3. Find **PowerWeave**, press **Download** and reload the browser.
+1. Open **HACS** and search for **PowerWeave**.
+2. Press **Download** and reload the browser.
 
 Both the Marketplace and HACS install the latest release.
 

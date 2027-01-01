@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.6] - 2027-01-01
+
+### Changed
+
+- README: PowerWeave is in the Marketplace catalog, so the installation starts by searching
+  for it; the custom repository steps are gone.
+
+### When updating
+
+- Nothing to configure. The card itself does not change.
+
 ## [0.2.5] - 2027-01-01
 
 Ready for Home Assistant 2027.1 and for the Marketplace. The card was reviewed against
@@ -287,7 +298,8 @@ that version hands `hass` to a card. No change was needed.
 - First release: nothing to migrate. Coming from power-flow-card-plus, see the
   [migration guide](README.md#migrating-from-power-flow-card-plus).
 
-[Unreleased]: https://github.com/horizonteroot/powerweave-card/compare/v0.2.5...HEAD
+[Unreleased]: https://github.com/horizonteroot/powerweave-card/compare/v0.2.6...HEAD
+[0.2.6]: https://github.com/horizonteroot/powerweave-card/releases/tag/v0.2.6
 [0.2.5]: https://github.com/horizonteroot/powerweave-card/releases/tag/v0.2.5
 [0.2.4]: https://github.com/horizonteroot/powerweave-card/commit/e1c42c7
 [0.2.3]: https://github.com/horizonteroot/powerweave-card/commit/8ee37b7
